@@ -54,3 +54,11 @@ recognition, real multi-model API fan-out, or external tool execution is added.
 - Relation to current layers: future tool orchestration should sit behind `ToolProtocol` and be explicitly wired into core, never hidden inside TUI or storage.
 - Future steps: add permissions, audit logging, timeout policy, allowlists, user confirmation, and sandboxed tool execution.
 - Why not complete now: unrestricted tools can read secrets, mutate files, or execute commands, so execution is intentionally out of scope for Step 8.
+
+## Step 9 Review Notes
+
+- H1 remains Interface Reserved; the current project has no WebUI routes, server, or page implementation.
+- H2 remains Stub Tested; it uses a mock service and does not call real multi-model APIs by default.
+- H3 remains Interface Reserved; no OCR, image recognition, or file parsing dependency is included.
+- H4 remains Interface Reserved; no speech-to-text or text-to-speech dependency is included.
+- H5 remains Interface Reserved / Basic Registry Implemented; the registry does not execute tools and does not register shell, file deletion, sensitive-path reading, or `.env` reading tools.

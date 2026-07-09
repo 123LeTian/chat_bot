@@ -268,3 +268,43 @@ Step 5 已落地的实现为 `src/core/chat_engine.py` 中的 `SessionChatMessag
 | Why | 先做架构和追踪矩阵，可以避免后续实现时遗漏 A1-H5、异步边界、安全边界和教学记录要求。 |
 | Who | 面向学习 LangChain、异步 Python、分层架构和 TUI 应用开发的学习者，也服务于后续工程实现者。 |
 | How | 通过文档、矩阵、阶段计划、Session log、Git commit/tag 形成可回退、可审计、可教学的实施路径。 |
+
+## 17. Step 9 Current Implementation Review
+
+This section records the current implementation state after Step 9 review. The
+earlier sections preserve the original architecture plan; this addendum is the
+acceptance-oriented view.
+
+- The implemented UI is TUI only. WebUI remains H1 Interface Reserved through
+  `src/interface/ui_protocol.py` and `src/ui/web/__init__.py`; no Web framework
+  is introduced.
+- The core layer contains business logic and does not depend on TUI modules.
+- The storage layer depends on Pydantic models and storage abstractions, not on
+  TUI.
+- The TUI layer receives managers and `ChatEngine` by injection and does not
+  directly operate SQLite, MySQL, or file backend classes.
+- LangChain memory is represented by `SessionChatMessageHistory`, which extends
+  `BaseChatMessageHistory` and converts stored messages into LangChain message
+  objects.
+- User messages are persisted before LLM calls; AI messages are persisted after
+  streaming finishes. This supports the C6 no-lost-user-message requirement.
+- `ConfigManager` is the unified config entry for `.env`, `config.yaml`, and
+  `config/logging.yaml`. `ChatEngineConfig` consumes already-loaded config and
+  environment variables, but no longer calls `load_dotenv()` directly.
+- `StructuredLogger` writes JSON Lines and redacts sensitive fields such as API
+  keys and database passwords.
+- H2 multi-model comparison is explicitly mock/stub only. It uses
+  `asyncio.gather` to preserve the future concurrency design without real API
+  calls by default.
+- H3 multimodal, H4 audio, and H5 tool-calling are reserved boundaries. H5 has a
+  basic safe metadata registry only and does not execute tools.
+
+### Step 9 Review Outcome
+
+- Smoke, ruff, and pytest are required before Step 9 completion.
+- Security review checks focus on secrets, ignored runtime artifacts, SQL
+  parameterization, deletion confirmation, user isolation, logging redaction,
+  default mock behavior, and safe ToolRegistry boundaries.
+- Anti-hallucination review checks that README and traceability statuses do not
+  claim full WebUI, multimodal, speech, real multi-model API, or real tool
+  calling implementations.

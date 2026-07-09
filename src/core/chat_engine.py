@@ -8,7 +8,6 @@ from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from dotenv import load_dotenv
 from langchain_core.chat_history import BaseChatMessageHistory
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
@@ -38,7 +37,6 @@ class ChatEngineConfig(BaseModel):
 
     @classmethod
     def from_mapping(cls, config: Mapping[str, Any] | None = None) -> ChatEngineConfig:
-        load_dotenv()
         llm_config = config.get("llm", {}) if config else {}
         if not isinstance(llm_config, Mapping):
             llm_config = {}

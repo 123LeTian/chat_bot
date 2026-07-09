@@ -1,44 +1,221 @@
 # langchain-chat
 
-教学型 LangChain 多轮会话项目。当前阶段只完成项目骨架、配置文件、uv 项目管理和无阻塞 smoke 检查；业务逻辑将在后续步骤逐步实现。
+`langchain-chat` is a teaching-oriented async Python project for a multi-turn
+LangChain chat application. It currently provides a TUI workflow, pluggable
+storage backends, mock-safe LLM execution, session search/export/statistics,
+structured JSON logging, and reserved extension interfaces for future features.
 
-## 环境要求
+## Feature List
+
+- Multi-user management with user data isolation.
+- Session creation, loading, renaming, deletion with confirmation, and automatic first-message title generation.
+- Preset management for built-in and user-private system prompts.
+- LangChain message-history integration via `BaseChatMessageHistory`.
+- Streaming chat responses through LangChain-style `astream`.
+- Mock LLM mode for tests and teaching without API keys.
+- Runtime model switching with `Session.model_name` persistence and preserved history.
+- SQLite, file, and MySQL storage backend implementations.
+- Search across the current user's historical messages.
+- Markdown export under `data/users/{username}/exports/`.
+- Token statistics for each turn and accumulated sessions.
+- JSON structured logging with sensitive-field redaction.
+- H1-H5 future extension interfaces, with H2 mock/stub model comparison tested.
+
+## Tech Stack
 
 - Python 3.10+
 - uv
+- asyncio
+- LangChain, langchain-core, langchain-openai
+- aiosqlite, aiomysql
+- rich, prompt_toolkit
+- pydantic, pydantic-settings, python-dotenv, pyyaml
+- pytest, pytest-asyncio
+- ruff
 
-## 安装依赖
+No Web framework, OCR/image-recognition dependency, speech-recognition dependency, or large Agent framework is included.
+
+## Directory Structure
+
+```text
+config/                  Runtime-safe YAML configuration
+docs/                    Architecture, plan, traceability, future extension docs
+project_records/         Prompts, session logs, command outputs, review reports, git history
+scripts/                 Utility scripts such as init_db
+src/core/                Business managers, ChatEngine, config/logging/model compare
+src/interface/           UI and future extension protocols
+src/models/              Pydantic schemas and DTOs
+src/storage/             Storage contracts and SQLite/File/MySQL backends
+src/ui/tui/              TUI implementation
+src/ui/web/              Reserved WebUI package boundary only
+tests/                   Unit and integration tests
+```
+
+Runtime data is intentionally excluded from Git:
+
+- `.env`
+- `data/`
+- `logs/`
+- `*.db`, `*.sqlite`, `*.sqlite3`
+
+## Install uv
+
+Install uv using the official instructions for your platform, then verify:
+
+```bash
+uv --version
+```
+
+## Install Dependencies
 
 ```bash
 uv sync
 ```
 
-## 配置方式
+If a local package mirror fails, you can temporarily use the official index for the current shell:
 
-1. 复制 `.env.example` 为本地 `.env`。
-2. 在 `.env` 中填写真实 API 或数据库配置。
-3. 默认 `MOCK_MODE=true`，测试和教学流程不需要真实 API Key。
+```powershell
+$env:UV_DEFAULT_INDEX='https://pypi.org/simple'
+```
 
-请不要提交 `.env`、`data/`、`logs/` 或数据库文件。
+## Configure `.env`
 
-## 运行 smoke 检查
+Copy the example file locally:
+
+```bash
+cp .env.example .env
+```
+
+Use `.env` for local-only secrets and deployment overrides. Do not commit it.
+Default tests and mock mode do not require a real API key.
+
+Important variables:
+
+- `MOCK_MODE=true` for local mock execution.
+- `API_KEY` only for opt-in real LLM use.
+- `API_BASE_URL` for OpenAI-compatible providers.
+- `MODEL_NAME` to override the default model.
+- `MYSQL_*` for optional MySQL runs.
+
+## Initialize Database
+
+For the default SQLite backend:
+
+```bash
+uv run python scripts/init_db.py
+```
+
+SQLite files are created under `data/` and must not be committed.
+
+## Start TUI
+
+```bash
+uv run python -m src.main
+```
+
+Smoke check only verifies scaffold/config presence and never enters the interactive UI or calls a real API:
 
 ```bash
 uv run python -m src.main --smoke
 ```
 
-该命令只检查关键目录和配置文件是否存在，不进入交互界面，不连接真实 API，也不创建业务数据。
+## Mock Mode
 
-## 运行质量检查
+The project is designed to run tests and teaching flows without real credentials:
 
 ```bash
+MOCK_MODE=true uv run pytest -q
+```
+
+On PowerShell:
+
+```powershell
+$env:MOCK_MODE='true'
+uv run pytest -q
+```
+
+## Test and Lint
+
+```bash
+uv run python -m src.main --smoke
 uv run ruff check .
 uv run pytest -q
 ```
 
-## 后续实现
+Default pytest uses mock/fake paths and must not call real LLM APIs.
 
-- Step 2：Pydantic 数据模型与存储接口。
-- Step 3：SQLite/File/MySQL 存储后端与 init_db。
-- Step 4：用户管理、预设管理、会话管理。
-- Step 5：ChatEngine、LangChain Memory、astream、mock、token、超时重试、模型切换。
+Optional real MySQL integration is disabled by default. Enable it only when a real test database is configured:
+
+```powershell
+$env:RUN_MYSQL_TESTS='true'
+uv run pytest tests/test_storage.py -q
+```
+
+## Export
+
+Markdown exports are created by `SessionManager.export_session_markdown()` under:
+
+```text
+data/users/{username}/exports/
+```
+
+Exported files are runtime artifacts and must not be committed.
+
+## H1-H5 Current Status
+
+- H1 WebUI: Interface Reserved. `UIProtocol` is the boundary; no Web framework or page implementation exists.
+- H2 multi-model comparison: Stub Tested. `ModelCompareService` runs mock comparisons with `asyncio.gather`; it does not call real multi-model APIs by default.
+- H3 multimodal upload: Interface Reserved. DTOs and a NotImplemented stub exist; no OCR/image recognition is implemented.
+- H4 speech input/output: Interface Reserved. Protocols and NotImplemented stubs exist; no speech processing dependency is implemented.
+- H5 Tool Calling: Interface Reserved / Basic Registry Implemented. The registry can register and list safe tool metadata only; no dangerous default tools or execution path exists.
+
+## project_records
+
+Each step records:
+
+- Original prompts
+- Session logs
+- Command outputs
+- Review reports
+- Git history metadata
+
+This keeps the project auditable and suitable for teaching phased development.
+
+## Gitee Submission Notes
+
+Before pushing to Gitee:
+
+```bash
+git status --short --branch
+git status --ignored
+git log --oneline --decorate --graph --all
+git tag
+```
+
+Confirm `.env`, `data/`, `logs/`, database files, and exports are not tracked.
+
+## FAQ
+
+**Do tests call real APIs?**
+No. Default tests use mock/fake models and local temporary storage.
+
+**Can I use a real OpenAI-compatible provider?**
+Yes, but only by explicitly configuring `.env` and disabling mock mode. This is not part of default tests.
+
+**Is WebUI implemented?**
+No. H1 is an interface reservation only.
+
+**Are multimodal, speech, and real tool calling implemented?**
+No. H3/H4/H5 are reserved boundaries, with H5 providing only a safe metadata registry.
+
+**Why is MySQL skipped by default?**
+Real MySQL integration requires external service configuration. It runs only when `RUN_MYSQL_TESTS=true`.
+
+## Teaching 3W1H
+
+| Topic | Description |
+|---|---|
+| What | An async LangChain chat teaching project with TUI, storage, mock LLM, search/export/statistics/logging, and future extension boundaries. |
+| Why | It demonstrates phased architecture, safe defaults, testable async design, and audit-friendly records. |
+| Who | Students and maintainers learning LangChain, async Python, layered design, and practical project governance. |
+| How | Each step adds scoped functionality, tests it with mock-safe paths, records quality outputs, and commits with tags. |
