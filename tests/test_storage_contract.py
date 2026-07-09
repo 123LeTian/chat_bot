@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+import pytest
+
+from src.storage.base import StorageBackend
+from src.storage.factory import StorageFactory
+
+
+def test_storage_backend_is_abstract() -> None:
+    with pytest.raises(TypeError):
+        StorageBackend()  # type: ignore[abstract]
+
+
+def test_storage_backend_subclass_missing_methods_is_abstract() -> None:
+    class PartialStorageBackend(StorageBackend):
+        async def initialize(self) -> None:
+            return None
+
+        async def close(self) -> None:
+            return None
+
+    with pytest.raises(TypeError):
+        PartialStorageBackend()  # type: ignore[abstract]
+
+
+def test_storage_factory_rejects_missing_storage_type() -> None:
+    with pytest.raises(ValueError, match="storage.type"):
+        StorageFactory.create({"storage": {}})
+
+
+def test_storage_factory_rejects_unknown_storage_type() -> None:
+    with pytest.raises(ValueError, match="不支持"):
+        StorageFactory.create({"storage": {"type": "redis"}})
+
+
+def test_storage_factory_defers_known_backends_to_step3() -> None:
+    with pytest.raises(NotImplementedError, match="Step 3"):
+        StorageFactory.create({"storage": {"type": "sqlite"}})
