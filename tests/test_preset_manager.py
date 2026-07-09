@@ -1,0 +1,121 @@
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+
+import pytest
+
+from src.core import PresetManager, UserManager
+from src.storage import SQLiteBackend
+
+
+@pytest.fixture
+async def backend(tmp_path) -> AsyncIterator[SQLiteBackend]:
+    storage = SQLiteBackend({"storage": {"sqlite": {"path": str(tmp_path / "app.db")}}})
+    await storage.initialize()
+    try:
+        yield storage
+    finally:
+        await storage.close()
+
+
+@pytest.fixture
+def presets_file(tmp_path):
+    path = tmp_path / "presets.yaml"
+    path.write_text(
+        """
+presets:
+  - name: 内置助手
+    description: 系统内置
+    system_prompt: 你是内置助手。
+  - name: 翻译助手
+    description: 翻译
+    system_prompt: 请翻译用户输入。
+""",
+        encoding="utf-8",
+    )
+    return path
+
+
+async def test_initialize_builtin_presets_is_idempotent(backend, presets_file) -> None:
+    manager = PresetManager(backend, {"presets_path": str(presets_file)})
+
+    first = await manager.initialize_builtin_presets()
+    second = await manager.initialize_builtin_presets()
+
+    assert len(first) == 2
+    assert second == []
+    builtins = await backend.list_presets(None)
+    assert {preset.name for preset in builtins} == {"内置助手", "翻译助手"}
+    assert all(preset.is_builtin for preset in builtins)
+
+
+async def test_custom_preset_create_edit_delete_and_no_preset_support(
+    backend,
+    presets_file,
+) -> None:
+    user_manager = UserManager(backend)
+    alice = await user_manager.create_user("alice")
+    manager = PresetManager(backend, {"presets_path": str(presets_file)})
+    manager.set_current_user(alice)
+    await manager.initialize_builtin_presets()
+
+    custom = await manager.create_custom_preset(
+        name="我的助手",
+        description="初版",
+        system_prompt="只回答 Alice。",
+    )
+    edited = await manager.edit_custom_preset(
+        custom.id,
+        name="我的新版助手",
+        description="新版",
+    )
+    listed = await manager.list_presets(include_none=True)
+
+    assert listed[0] is None
+    assert edited.name == "我的新版助手"
+    assert edited.description == "新版"
+    assert edited.system_prompt == "只回答 Alice。"
+    assert custom.id in {preset.id for preset in listed if preset is not None}
+    assert await manager.resolve_preset(None) is None
+
+    await manager.delete_custom_preset(custom.id, confirm=True)
+
+    assert await backend.get_preset(custom.id) is None
+
+
+async def test_builtin_preset_cannot_be_deleted_or_edited(backend, presets_file) -> None:
+    user_manager = UserManager(backend)
+    alice = await user_manager.create_user("alice")
+    manager = PresetManager(backend, {"presets_path": str(presets_file)})
+    manager.set_current_user(alice)
+    await manager.initialize_builtin_presets()
+    builtin = (await backend.list_presets(None))[0]
+
+    with pytest.raises(ValueError, match="系统内置预设"):
+        await manager.edit_custom_preset(builtin.id, name="不允许")
+
+    with pytest.raises(ValueError, match="confirm=True"):
+        await manager.delete_custom_preset(builtin.id)
+
+    with pytest.raises(ValueError, match="系统内置预设"):
+        await manager.delete_custom_preset(builtin.id, confirm=True)
+
+
+async def test_custom_presets_are_isolated_between_users(backend, presets_file) -> None:
+    user_manager = UserManager(backend)
+    alice = await user_manager.create_user("alice")
+    bob = await user_manager.create_user("bob", switch=False)
+    manager = PresetManager(backend, {"presets_path": str(presets_file)})
+    await manager.initialize_builtin_presets()
+
+    manager.set_current_user(alice)
+    alice_preset = await manager.create_custom_preset("Alice 私有", "只属于 Alice")
+    manager.set_current_user(bob)
+    bob_preset = await manager.create_custom_preset("Bob 私有", "只属于 Bob")
+
+    bob_visible = await manager.list_presets()
+    assert bob_preset.id in {preset.id for preset in bob_visible}
+    assert alice_preset.id not in {preset.id for preset in bob_visible}
+
+    with pytest.raises(ValueError, match="其他用户"):
+        await manager.edit_custom_preset(alice_preset.id, name="越权")
