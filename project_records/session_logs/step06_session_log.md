@@ -118,3 +118,24 @@ Step 6 的目标是实现命令行 TUI 菜单与聊天界面，接入 UserManage
 | Why | 在已有业务层和 ChatEngine 之上接入 UI，可以验证用户、会话、预设、聊天、搜索和导出入口是否能通过统一界面协作，同时保持 UI 不越界访问存储。 |
 | Who | 面向后续人工体验确认者、WebUI 适配者、测试维护者和学习 async TUI 分层设计的读者。 |
 | How | 使用 rich 渲染表格与 Markdown，使用 prompt_toolkit 的 `prompt_async` 处理输入，通过 manager 注入串联业务层，并用 pytest 验证路由、协议、流事件、mock 安全和依赖边界。 |
+
+## Step 6 模型切换持久化修复
+
+### 修复背景
+
+Step 6 完成后自检发现 `/model <name>` 只调用 `ChatEngine.switch_model` 并更新内存中的 `Session` 对象，没有把新的 `model_name` 持久化到存储层。该问题会影响 A5 的运行期模型切换语义，也会影响 C3 会话列表展示当前模型。
+
+### 修复内容
+
+- 在 `StorageBackend` 契约中新增 `update_session_model(session_id, model_name) -> Session`。
+- 在 `SQLiteBackend`、`FileBackend`、`MySQLBackend` 中实现该方法，只更新 `sessions.model_name` 和 `updated_at`，不改 Message schema。
+- 在 `SessionManager` 中新增 `switch_session_model`，先校验当前用户拥有该 session，再调用存储层更新模型。
+- 在 TUI `/model <name>` 路径中同时调用 `ChatEngine.switch_model` 和 `SessionManager.switch_session_model`。
+- 补充测试覆盖 SQLite/File 持久化、MySQL 方法存在且默认不连接、SessionManager 重新 get/list session 可看到新模型、TUI 模型命令同步更新 ChatEngine 和持久化 session、历史消息不丢失。
+
+### 安全边界
+
+- 未进入 Step 7。
+- 未读取或打印 `.env` 完整内容。
+- 未调用真实 API。
+- 未提交 `.env`、`data/`、`logs/` 或数据库文件。

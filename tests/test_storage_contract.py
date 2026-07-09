@@ -39,3 +39,6 @@ def test_storage_factory_creates_known_backends() -> None:
     )
 
     assert isinstance(backend, StorageBackend)
+
+def test_storage_backend_contract_includes_session_model_update() -> None:
+    assert "update_session_model" in StorageBackend.__abstractmethods__

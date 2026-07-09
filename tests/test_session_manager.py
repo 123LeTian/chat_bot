@@ -160,3 +160,18 @@ async def test_token_stats_accumulate(backend, tmp_path) -> None:
 
     assert stats.total_prompt_tokens == 7
     assert stats.total_completion_tokens == 10
+
+async def test_switch_session_model_persists_and_keeps_history(backend, tmp_path) -> None:
+    manager = await create_user_and_session_manager(backend, "alice", tmp_path / "exports")
+    session = await manager.create_session(model_name="mock-chat")
+    await manager.save_user_message_before_llm(session.id, "历史问题")
+
+    updated = await manager.switch_session_model(session.id, "mock-next")
+    loaded = await manager.get_session(session.id)
+    listed = await manager.list_sessions()
+    messages = await manager.list_messages(session.id)
+
+    assert updated.model_name == "mock-next"
+    assert loaded.model_name == "mock-next"
+    assert listed[0].model_name == "mock-next"
+    assert [(message.role, message.content) for message in messages] == [("human", "历史问题")]

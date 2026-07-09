@@ -13,7 +13,7 @@ from rich.console import Console
 from src.core import ChatEngine, ChatEngineConfig, PresetManager, SessionManager, UserManager
 from src.core.chat_engine import ChatStreamEvent
 from src.interface.ui_protocol import UIProtocol
-from src.models.schemas import Preset, Session, TokenStats, User
+from src.models.schemas import Message, Preset, Session, TokenStats, User
 from src.storage import SQLiteBackend
 from src.ui.tui.app import AsyncPrompt, TUIApplication, select_by_index_or_id
 from src.ui.tui.chat_view import render_chat_stream
@@ -189,3 +189,22 @@ def test_tui_layer_does_not_import_concrete_storage_backends() -> None:
     assert "SQLiteBackend" not in tui_source
     assert "MySQLBackend" not in tui_source
     assert "FileBackend" not in tui_source
+
+async def test_tui_model_command_switches_engine_and_persists_session_model(
+    app: TUIApplication,
+    backend: SQLiteBackend,
+) -> None:
+    user = await backend.create_user(User(username="model-user"))
+    app.sync_current_user(user)
+    session = await backend.create_session(
+        Session(user_id=user.id, title="模型切换", model_name="mock-chat")
+    )
+    await backend.add_message(Message(session_id=session.id, role="human", content="历史仍在"))
+
+    await app.switch_chat_model(session, "mock-next")
+
+    assert app.chat_engine.model_name == "mock-next"
+    assert session.model_name == "mock-next"
+    assert (await backend.get_session(session.id)).model_name == "mock-next"
+    assert (await backend.list_sessions(user.id))[0].model_name == "mock-next"
+    assert [message.content for message in await backend.list_messages(session.id)] == ["历史仍在"]

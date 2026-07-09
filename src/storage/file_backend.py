@@ -166,6 +166,17 @@ class FileBackend(StorageBackend):
                     return Session.model_validate(item)
         raise ValueError(f"会话不存在: {session_id}")
 
+    async def update_session_model(self, session_id: str, model_name: str) -> Session:
+        async with self._lock:
+            data = self._store()
+            for item in data["sessions"]:
+                if item["id"] == session_id:
+                    item["model_name"] = model_name
+                    item["updated_at"] = utc_now().isoformat()
+                    await self._save()
+                    return Session.model_validate(item)
+        raise ValueError(f"会话不存在: {session_id}")
+
     async def delete_session(self, session_id: str) -> None:
         async with self._lock:
             data = self._store()

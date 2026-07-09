@@ -300,6 +300,18 @@ class MySQLBackend(StorageBackend):
             raise ValueError(f"会话不存在: {session_id}")
         return session
 
+    async def update_session_model(self, session_id: str, model_name: str) -> Session:
+        rowcount = await self._execute(
+            "UPDATE sessions SET model_name = %s, updated_at = %s WHERE id = %s",
+            (model_name, _dt_to_text(utc_now()), session_id),
+        )
+        if rowcount == 0:
+            raise ValueError(f"会话不存在: {session_id}")
+        session = await self.get_session(session_id)
+        if session is None:
+            raise ValueError(f"会话不存在: {session_id}")
+        return session
+
     async def delete_session(self, session_id: str) -> None:
         await self._execute("DELETE FROM sessions WHERE id = %s", (session_id,))
 

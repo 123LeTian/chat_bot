@@ -83,6 +83,12 @@ class SessionManager:
         await self._get_owned_session(session_id)
         return await self.storage.rename_session(session_id, title)
 
+    async def switch_session_model(self, session_id: str, model_name: str) -> Session:
+        if not model_name.strip():
+            raise ValueError("模型名称不能为空")
+        await self._get_owned_session(session_id)
+        return await self.storage.update_session_model(session_id, model_name)
+
     async def delete_session(self, session_id: str, *, confirm: bool = False) -> None:
         if not confirm:
             raise ValueError("删除会话必须传入 confirm=True")

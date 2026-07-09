@@ -259,7 +259,8 @@ class TUIApplication(UIProtocol):
             await self.show_error("模型名称不能为空。")
             return
         self.chat_engine.switch_model(model_name)
-        session.model_name = model_name
+        updated = await self.session_manager.switch_session_model(session.id, model_name)
+        session.model_name = updated.model_name
         self.console.print(f"已切换模型：{model_name}，历史上下文保留。", style="green")
 
     async def run_chat_turn(self, session: Session, user_input: str, preset: Preset | None) -> None:

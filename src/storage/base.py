@@ -78,6 +78,10 @@ class StorageBackend(ABC):
         """重命名会话。"""
 
     @abstractmethod
+    async def update_session_model(self, session_id: str, model_name: str) -> Session:
+        """更新会话当前模型名称。"""
+
+    @abstractmethod
     async def delete_session(self, session_id: str) -> None:
         """删除会话及其消息。"""
 

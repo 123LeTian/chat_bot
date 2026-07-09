@@ -106,6 +106,15 @@ async def test_sqlite_user_preset_session_message_and_cascade(sqlite_backend) ->
     renamed = await sqlite_backend.rename_session(alice_session.id, "重命名会话")
     assert renamed.title == "重命名会话"
 
+    updated_model = await sqlite_backend.update_session_model(alice_session.id, "mock-next")
+    assert updated_model.model_name == "mock-next"
+    assert (await sqlite_backend.get_session(alice_session.id)).model_name == "mock-next"
+    assert (await sqlite_backend.list_sessions(alice.id))[0].model_name == "mock-next"
+    assert [message.id for message in await sqlite_backend.list_messages(alice_session.id)] == [
+        human.id,
+        ai.id,
+    ]
+
     stats = await sqlite_backend.update_session_tokens(
         alice_session.id,
         prompt_tokens=3,
@@ -178,6 +187,15 @@ async def test_file_backend_basic_create_list_add_search(tmp_path) -> None:
             private.id,
         }
         assert [item.id for item in await backend.list_sessions(alice.id)] == [session.id]
+        assert [item.content for item in await backend.list_messages(session.id)] == [
+            "file keyword alice"
+        ]
+        updated_model = await backend.update_session_model(session.id, "file-model-next")
+        assert updated_model.model_name == "file-model-next"
+        assert (await backend.get_session(session.id)).model_name == "file-model-next"
+        assert [item.model_name for item in await backend.list_sessions(alice.id)] == [
+            "file-model-next"
+        ]
         assert [item.content for item in await backend.list_messages(session.id)] == [
             "file keyword alice"
         ]
