@@ -33,6 +33,9 @@ def test_storage_factory_rejects_unknown_storage_type() -> None:
         StorageFactory.create({"storage": {"type": "redis"}})
 
 
-def test_storage_factory_defers_known_backends_to_step3() -> None:
-    with pytest.raises(NotImplementedError, match="Step 3"):
-        StorageFactory.create({"storage": {"type": "sqlite"}})
+def test_storage_factory_creates_known_backends() -> None:
+    backend = StorageFactory.create(
+        {"storage": {"type": "sqlite", "sqlite": {"path": "data/sqlite/app.db"}}}
+    )
+
+    assert isinstance(backend, StorageBackend)
