@@ -208,3 +208,24 @@ async def test_tui_model_command_switches_engine_and_persists_session_model(
     assert (await backend.get_session(session.id)).model_name == "mock-next"
     assert (await backend.list_sessions(user.id))[0].model_name == "mock-next"
     assert [message.content for message in await backend.list_messages(session.id)] == ["历史仍在"]
+
+
+async def test_settings_shows_current_user_statistics(
+    app: TUIApplication,
+    backend: SQLiteBackend,
+) -> None:
+    user = await backend.create_user(User(username="stats-user"))
+    app.sync_current_user(user)
+    session = await backend.create_session(
+        Session(user_id=user.id, title="stats", model_name="mock-chat")
+    )
+    await backend.add_message(Message(session_id=session.id, role="human", content="hello"))
+    await backend.update_session_tokens(session.id, 4, 6)
+
+    await app.show_settings()
+
+    output = app.console.export_text()
+    assert "stats-user" in output
+    assert "会话数量：1" in output
+    assert "消息数量：1" in output
+    assert "Token 总量：10" in output

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from src.core.logging_manager import StructuredLogger
 from src.models.schemas import User
 from src.storage.base import StorageBackend
 
@@ -9,8 +10,9 @@ from src.storage.base import StorageBackend
 class UserManager:
     """管理用户生命周期和当前用户状态。"""
 
-    def __init__(self, storage: StorageBackend) -> None:
+    def __init__(self, storage: StorageBackend, logger: StructuredLogger | None = None) -> None:
         self.storage = storage
+        self.logger = logger
         self.current_user: User | None = None
 
     async def create_user(
@@ -32,6 +34,7 @@ class UserManager:
         )
         if switch:
             self.current_user = user
+        self._log("user_created", "用户已创建", user_id=user.id, username=user.username)
         return user
 
     async def switch_user(self, username: str) -> User:
@@ -39,6 +42,7 @@ class UserManager:
         if user is None:
             raise ValueError(f"用户不存在: {username}")
         self.current_user = user
+        self._log("user_switched", "用户已切换", user_id=user.id)
         return user
 
     async def switch_user_by_id(self, user_id: str) -> User:
@@ -46,6 +50,7 @@ class UserManager:
         if user is None:
             raise ValueError(f"用户不存在: {user_id}")
         self.current_user = user
+        self._log("user_switched", "用户已切换", user_id=user.id)
         return user
 
     async def list_users(self) -> list[User]:
@@ -55,6 +60,7 @@ class UserManager:
         if not confirm:
             raise ValueError("删除用户必须传入 confirm=True")
         await self.storage.delete_user(user_id)
+        self._log("user_deleted", "用户已删除", user_id=user_id)
         if self.current_user is not None and self.current_user.id == user_id:
             self.current_user = None
 
@@ -62,3 +68,7 @@ class UserManager:
         if self.current_user is None:
             raise ValueError("当前未选择用户")
         return self.current_user
+
+    def _log(self, event: str, message: str, **fields: object) -> None:
+        if self.logger is not None:
+            self.logger.log_event(event, message, **fields)

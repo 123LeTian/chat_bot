@@ -14,6 +14,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, Field
 
+from src.core.logging_manager import StructuredLogger
 from src.models.schemas import Message, Preset, TokenStats
 from src.storage.base import StorageBackend
 
@@ -42,7 +43,7 @@ class ChatEngineConfig(BaseModel):
         if not isinstance(llm_config, Mapping):
             llm_config = {}
 
-        api_key = os.getenv("API_KEY") or None
+        api_key = os.getenv("API_KEY") or llm_config.get("api_key") or None
         model_name = os.getenv("MODEL_NAME") or str(llm_config.get("default_model", "mock-chat"))
         mock_value = os.getenv("MOCK_MODE")
         if mock_value is None:
@@ -52,7 +53,7 @@ class ChatEngineConfig(BaseModel):
 
         return cls(
             model_name=model_name,
-            api_base_url=os.getenv("API_BASE_URL") or None,
+            api_base_url=os.getenv("API_BASE_URL") or llm_config.get("api_base_url") or None,
             api_key=api_key,
             mock_mode=mock_mode,
             timeout_seconds=float(llm_config.get("timeout_seconds", 30)),
@@ -126,12 +127,14 @@ class ChatEngine:
         storage: StorageBackend,
         config: Mapping[str, Any] | ChatEngineConfig | None = None,
         model: Any | None = None,
+        logger: StructuredLogger | None = None,
     ) -> None:
         self.storage = storage
         if isinstance(config, ChatEngineConfig):
             self.config = config
         else:
             self.config = ChatEngineConfig.from_mapping(config)
+        self.logger = logger
         self.model_name = self.config.model_name
         self._injected_model = model
         self._model: Any | None = model
@@ -150,6 +153,7 @@ class ChatEngine:
         message_history = self.create_message_history(session_id)
         messages = await self.build_messages(message_history, user_input, preset)
         output_chunks: list[str] = []
+        self._log_llm_started(session_id)
         async for chunk in self._stream_with_retry(messages):
             output_chunks.append(chunk)
             yield ChatStreamEvent(type="chunk", content=chunk, model_name=self.model_name)
@@ -235,8 +239,31 @@ class ChatEngine:
                     break
                 await asyncio.sleep(0)
             except Exception as exc:
+                self._log_llm_failure(exc)
                 raise ChatEngineError(f"LLM 调用失败: {exc}") from exc
-        raise ChatEngineError(f"LLM 调用超时，已重试 {self.config.max_retries} 次") from last_error
+        error = ChatEngineError(f"LLM 调用超时，已重试 {self.config.max_retries} 次")
+        self._log_llm_failure(error)
+        raise error from last_error
+
+    def _log_llm_started(self, session_id: str) -> None:
+        if self.logger is not None:
+            self.logger.log_event(
+                "llm_call_started",
+                "LLM 调用开始",
+                session_id=session_id,
+                model_name=self.model_name,
+                mock_mode=self.config.mock_mode,
+            )
+
+    def _log_llm_failure(self, exc: Exception) -> None:
+        if self.logger is not None:
+            self.logger.log_event(
+                "llm_call_failed",
+                "LLM 调用失败",
+                level="ERROR",
+                error=str(exc),
+                model_name=self.model_name,
+            )
 
     async def _call_model_astream(self, messages: Sequence[BaseMessage]) -> AsyncIterator[str]:
         model = self._get_model()

@@ -128,8 +128,14 @@ async def test_search_only_current_user(backend, tmp_path) -> None:
     )
 
     results = await alice_manager.search_messages("shared keyword")
+    updated_alice_session = await backend.get_session(alice_session.id)
 
     assert [message.session_id for message in results] == [alice_session.id]
+    assert updated_alice_session is not None
+    assert results[0].session_title == updated_alice_session.title
+    assert results[0].message_role == "human"
+    assert results[0].created_at is not None
+    assert results[0].content == "shared keyword alice"
 
 
 async def test_markdown_export_path_and_content(backend, tmp_path) -> None:
@@ -147,8 +153,36 @@ async def test_markdown_export_path_and_content(backend, tmp_path) -> None:
     content = export_path.read_text(encoding="utf-8")
     assert "# 导出内容" in content
     assert "导出内容" in content
+    assert "Model: `mock-chat`" in content
+    assert "Preset:" in content
+    assert "Created At:" in content
+    assert "Message Count: 1" in content
     assert "Prompt Tokens: 2" in content
     assert "Completion Tokens: 3" in content
+    assert "Total Tokens: 5" in content
+    assert "Time:" in content
+
+
+async def test_current_user_statistics_include_sessions_messages_and_tokens(
+    backend,
+    tmp_path,
+) -> None:
+    manager = await create_user_and_session_manager(backend, "alice", tmp_path / "exports")
+    first = await manager.create_session()
+    second = await manager.create_session(title="second")
+    await manager.save_user_message_before_llm(first.id, "first message")
+    await manager.save_ai_message_after_stream(first.id, "first answer")
+    await manager.save_user_message_before_llm(second.id, "second message")
+    await manager.update_session_tokens(first.id, prompt_tokens=2, completion_tokens=3)
+    await manager.update_session_tokens(second.id, prompt_tokens=5, completion_tokens=7)
+
+    stats = await manager.get_current_user_statistics()
+
+    assert stats.session_count == 2
+    assert stats.message_count == 3
+    assert stats.total_prompt_tokens == 7
+    assert stats.total_completion_tokens == 10
+    assert stats.total_tokens == 17
 
 
 async def test_token_stats_accumulate(backend, tmp_path) -> None:

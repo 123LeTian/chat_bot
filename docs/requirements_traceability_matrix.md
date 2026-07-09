@@ -1,4 +1,6 @@
 # 需求追踪矩阵
+> Step 07 已完成搜索结果增强、Markdown 导出增强、用户统计、ConfigManager 独立配置管理和 JSON 结构化日志；E1/E2/F1/F2/G2/G3 已通过 `tests/test_session_manager.py`、`tests/test_tui_logic.py`、`tests/test_config_logging.py` 覆盖。完整人工 TUI 体验仍待人工确认。
+
 
 > 当前已完成 Step 06 TUI 菜单与聊天界面。`TUI Logic Tested` 表示 TUI 菜单路由、异步输入封装、rich 渲染、ChatStreamEvent 消费、main smoke 和 UI 层依赖边界已通过默认 mock 测试；完整人工交互体验仍需人工运行确认，不标记为 `Verified`。H1-H5 当前仅 H1 UI 协议落地，H2 后续至少应达到 `Stub Tested`。
 

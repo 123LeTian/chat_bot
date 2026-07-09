@@ -1,0 +1,176 @@
+from __future__ import annotations
+
+import json
+from collections.abc import AsyncIterator
+
+import pytest
+
+from src.core import (
+    ChatEngine,
+    ChatEngineConfig,
+    ConfigManager,
+    SessionManager,
+    StructuredLogger,
+    UserManager,
+)
+from src.storage import SQLiteBackend
+
+
+def test_config_manager_loads_yaml_logging_and_env_overrides(
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config.yaml").write_text(
+        """
+storage:
+  type: sqlite
+  sqlite:
+    path: custom.db
+llm:
+  default_model: yaml-model
+  mock_mode: true
+  timeout_seconds: 9
+  max_retries: 4
+export:
+  base_dir: exports
+""",
+        encoding="utf-8",
+    )
+    (tmp_path / "config" / "logging.yaml").write_text(
+        """
+level: DEBUG
+log_dir: runtime-logs
+app_log: app-events.jsonl
+error_log: errors.jsonl
+format: json
+""",
+        encoding="utf-8",
+    )
+    (tmp_path / ".env").write_text(
+        """
+MODEL_NAME=env-model
+MOCK_MODE=true
+API_BASE_URL=https://example.test/v1
+MYSQL_PASSWORD=secret-db-password
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("API_KEY", raising=False)
+
+    config = ConfigManager(tmp_path).load()
+    chat_config = ChatEngineConfig.from_mapping(config)
+
+    assert config["storage"]["sqlite"]["path"] == "custom.db"
+    assert config["storage"]["mysql"]["password"] == "secret-db-password"
+    assert config["logging"]["app_log"] == "app-events.jsonl"
+    assert chat_config.model_name == "env-model"
+    assert chat_config.api_base_url == "https://example.test/v1"
+    assert chat_config.mock_mode is True
+    assert chat_config.timeout_seconds == 9
+    assert chat_config.max_retries == 4
+
+
+def test_structured_logger_writes_jsonl_and_redacts_sensitive_fields(tmp_path) -> None:
+    logger = StructuredLogger(
+        {
+            "log_dir": "logs",
+            "app_log": "app.jsonl",
+            "error_log": "error.jsonl",
+        },
+        tmp_path,
+    )
+
+    record = logger.log_event(
+        "config_checked",
+        "config checked",
+        api_key="real-api-key",
+        mysql_password="real-db-password",
+        nested={"secret": "real-secret", "safe": "value"},
+    )
+
+    log_path = tmp_path / "logs" / "app.jsonl"
+    written = json.loads(log_path.read_text(encoding="utf-8").strip())
+
+    assert record["event"] == "config_checked"
+    assert written["api_key"] == "[REDACTED]"
+    assert written["mysql_password"] == "[REDACTED]"
+    assert written["nested"]["secret"] == "[REDACTED]"
+    assert written["nested"]["safe"] == "value"
+    assert "real-api-key" not in log_path.read_text(encoding="utf-8")
+    assert "real-db-password" not in log_path.read_text(encoding="utf-8")
+
+
+@pytest.fixture
+async def backend(tmp_path) -> AsyncIterator[SQLiteBackend]:
+    storage = SQLiteBackend({"storage": {"sqlite": {"path": str(tmp_path / "app.db")}}})
+    await storage.initialize()
+    try:
+        yield storage
+    finally:
+        await storage.close()
+
+
+async def test_required_structured_events_are_emitted(backend, tmp_path) -> None:
+    structured_logger = StructuredLogger({"log_dir": "logs"}, tmp_path)
+    user_manager = UserManager(backend, structured_logger)
+    user = await user_manager.create_user("event-user")
+    await user_manager.switch_user("event-user")
+
+    session_manager = SessionManager(
+        backend,
+        {"export": {"base_dir": str(tmp_path / "users")}},
+        structured_logger,
+    )
+    session_manager.set_current_user(user)
+    session = await session_manager.create_session()
+    await session_manager.save_user_message_before_llm(session.id, "hello events")
+
+    chat_engine = ChatEngine(
+        backend,
+        ChatEngineConfig(mock_mode=True, model_name="mock-chat"),
+        logger=structured_logger,
+    )
+    events = [event async for event in chat_engine.stream_chat(session.id, "hello events")]
+    done_event = events[-1]
+    await session_manager.save_ai_message_after_stream(
+        session.id,
+        done_event.content,
+        completion_tokens=done_event.token_stats.total_completion_tokens,
+    )
+    await session_manager.export_session_markdown(session.id)
+
+    app_log = (tmp_path / "logs" / "app.jsonl").read_text(encoding="utf-8")
+    emitted = [json.loads(line)["event"] for line in app_log.splitlines()]
+
+    for event_name in (
+        "user_created",
+        "user_switched",
+        "session_created",
+        "message_saved",
+        "llm_call_started",
+        "export_created",
+    ):
+        assert event_name in emitted
+
+
+async def test_llm_failure_event_is_emitted(backend, tmp_path) -> None:
+    structured_logger = StructuredLogger({"log_dir": "logs"}, tmp_path)
+    engine = ChatEngine(
+        backend,
+        ChatEngineConfig(mock_mode=True, max_retries=0),
+        model=FailingModel(),
+        logger=structured_logger,
+    )
+
+    with pytest.raises(Exception, match="LLM"):
+        _ = [event async for event in engine.stream_chat("session-id", "hello")]
+
+    error_log = (tmp_path / "logs" / "error.jsonl").read_text(encoding="utf-8")
+    assert json.loads(error_log.splitlines()[-1])["event"] == "llm_call_failed"
+
+
+class FailingModel:
+    async def astream(self, messages):
+        raise RuntimeError("boom")
+        yield ""

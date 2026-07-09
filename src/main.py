@@ -7,9 +7,15 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
-import yaml
-
-from src.core import ChatEngine, ChatEngineConfig, PresetManager, SessionManager, UserManager
+from src.core import (
+    ChatEngine,
+    ChatEngineConfig,
+    ConfigManager,
+    PresetManager,
+    SessionManager,
+    StructuredLogger,
+    UserManager,
+)
 from src.storage import StorageFactory
 from src.ui.tui import TUIApplication
 
@@ -68,22 +74,23 @@ def run_smoke_check() -> int:
 
 
 def load_config() -> dict[str, Any]:
-    with (PROJECT_ROOT / "config.yaml").open("r", encoding="utf-8") as config_file:
-        loaded = yaml.safe_load(config_file) or {}
-    if not isinstance(loaded, dict):
-        raise ValueError("config.yaml 顶层必须是映射结构")
-    return loaded
+    return ConfigManager(PROJECT_ROOT).load()
 
 
 async def run_tui() -> int:
     config = load_config()
+    structured_logger = StructuredLogger(config.get("logging", {}), PROJECT_ROOT)
     storage = StorageFactory.create(config)
     await storage.initialize()
     try:
-        user_manager = UserManager(storage)
-        preset_manager = PresetManager(storage, config)
-        session_manager = SessionManager(storage, config)
-        chat_engine = ChatEngine(storage, ChatEngineConfig.from_mapping(config))
+        user_manager = UserManager(storage, structured_logger)
+        preset_manager = PresetManager(storage, config, structured_logger)
+        session_manager = SessionManager(storage, config, structured_logger)
+        chat_engine = ChatEngine(
+            storage,
+            ChatEngineConfig.from_mapping(config),
+            logger=structured_logger,
+        )
         app = TUIApplication(
             user_manager,
             preset_manager,

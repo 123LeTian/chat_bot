@@ -7,6 +7,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from src.core.session_manager import SearchResult, UserStatistics
 from src.models.schemas import Message, Preset, Session, TokenStats, User
 
 
@@ -88,6 +89,36 @@ def build_messages_markdown(messages: list[Message]) -> Markdown:
         lines.append(message.content)
         lines.append("")
     return Markdown("\n".join(lines))
+
+
+
+def build_search_results_table(results: list[SearchResult]) -> Table:
+    table = Table(title="搜索结果")
+    table.add_column("序号", justify="right", no_wrap=True)
+    table.add_column("会话")
+    table.add_column("角色")
+    table.add_column("内容")
+    table.add_column("时间")
+    for index, result in enumerate(results, start=1):
+        table.add_row(
+            str(index),
+            result.session_title,
+            result.message_role,
+            result.content,
+            result.created_at.isoformat(),
+        )
+    return table
+
+
+def build_statistics_panel(stats: UserStatistics) -> Panel:
+    text = (
+        f"会话数量：{stats.session_count}\n"
+        f"消息数量：{stats.message_count}\n"
+        f"Prompt Tokens：{stats.total_prompt_tokens}\n"
+        f"Completion Tokens：{stats.total_completion_tokens}\n"
+        f"Token 总量：{stats.total_tokens}"
+    )
+    return Panel(text, title="统计")
 
 
 def format_token_usage(turn: TokenStats | None, total: TokenStats | None = None) -> str:

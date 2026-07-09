@@ -25,7 +25,9 @@ from src.ui.tui.menu_view import (
 from src.ui.tui.widgets import (
     build_messages_markdown,
     build_presets_table,
+    build_search_results_table,
     build_sessions_table,
+    build_statistics_panel,
     build_title_panel,
     build_users_table,
     format_preset_label,
@@ -352,8 +354,8 @@ class TUIApplication(UIProtocol):
         keyword = (await self.safe_prompt("搜索关键词：")).strip()
         if not keyword:
             return
-        messages = await self.session_manager.search_messages(keyword)
-        self.console.print(build_messages_markdown(messages))
+        results = await self.session_manager.search_messages(keyword)
+        self.console.print(build_search_results_table(results))
 
     async def export_session(self) -> None:
         session = await self.choose_session()
@@ -366,6 +368,8 @@ class TUIApplication(UIProtocol):
         user = self.user_manager.require_current_user()
         models = ", ".join(available_models(self.config, user.default_model))
         self.console.print(Panel(f"当前用户：{user.username}\n可用模型：{models}", title="设置"))
+        stats = await self.session_manager.get_current_user_statistics()
+        self.console.print(build_statistics_panel(stats))
 
     async def safe_prompt(self, message: str, *, multiline: bool = False) -> str:
         try:

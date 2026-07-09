@@ -9,6 +9,7 @@ from typing import Any
 
 import yaml
 
+from src.core.logging_manager import StructuredLogger
 from src.models.schemas import Preset, User
 from src.storage.base import StorageBackend
 
@@ -28,9 +29,15 @@ def _config_presets_path(config: Mapping[str, Any] | None) -> Path:
 class PresetManager:
     """管理系统内置预设和当前用户私有预设。"""
 
-    def __init__(self, storage: StorageBackend, config: Mapping[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        storage: StorageBackend,
+        config: Mapping[str, Any] | None = None,
+        logger: StructuredLogger | None = None,
+    ) -> None:
         self.storage = storage
         self.config = config or {}
+        self.logger = logger
         self.current_user: User | None = None
         self.presets_path = _config_presets_path(self.config)
 
@@ -171,3 +178,7 @@ class PresetManager:
                 }
             )
         return presets
+
+    def _log(self, event: str, message: str, **fields: object) -> None:
+        if self.logger is not None:
+            self.logger.log_event(event, message, **fields)
