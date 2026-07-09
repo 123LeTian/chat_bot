@@ -1,0 +1,46 @@
+# langchain-chat 全局配置。
+# 敏感信息请放入 .env，本文件只保存可提交的默认值和占位配置。
+
+storage:
+  # 可选值：sqlite | mysql | file。当前教学默认使用 sqlite。
+  type: sqlite
+  sqlite:
+    # SQLite 数据库文件属于运行期数据，位于 data/ 下并由 .gitignore 排除。
+    path: data/sqlite/app.db
+  file_backend:
+    # 文件后端用于教学和调试，后续实现时也必须保持异步读写。
+    path: data/file_backend
+  mysql:
+    # 密码必须来自 .env 的 MYSQL_PASSWORD，不允许写入真实密码。
+    host: ${MYSQL_HOST}
+    port: ${MYSQL_PORT}
+    user: ${MYSQL_USER}
+    password: ${MYSQL_PASSWORD}
+    database: ${MYSQL_DATABASE}
+
+llm:
+  # 默认模型名称；真实值可被 .env 的 MODEL_NAME 覆盖。
+  default_model: mock-chat
+  models:
+    - name: mock-chat
+      provider: mock
+      description: 本地 mock 模型，用于无 API Key 的教学和测试。
+    - name: default-openai-compatible
+      provider: openai-compatible
+      description: OpenAI 兼容接口占位，真实调用需配置 .env。
+  timeout_seconds: 30
+  max_retries: 2
+  mock_mode: true
+
+tui:
+  # TUI 当前只做配置预留，具体界面在后续 Step 实现。
+  app_title: langchain-chat
+  enable_markdown: true
+  stream_refresh_per_token: true
+  input_multiline: true
+
+export:
+  # 导出目录必须位于 data/users/{username}/exports/ 下。
+  base_dir: data/users
+  markdown_extension: .md
+  filename_date_format: "%Y%m%d"

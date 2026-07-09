@@ -1,0 +1,7 @@
+# JSON 结构化日志配置。日志文件属于运行期文件，位于 logs/ 下并由 .gitignore 排除。
+
+level: INFO
+log_dir: logs
+app_log: app.jsonl
+error_log: error.jsonl
+format: json
