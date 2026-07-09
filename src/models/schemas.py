@@ -103,7 +103,7 @@ class TokenStats(AppBaseModel):
 
 
 class ModelCompareRequest(AppBaseModel):
-    """H2 预留：多模型对比请求 DTO，仅定义接口数据结构。"""
+    """H2: request for mock/stub multi-model comparison."""
 
     id: str = Field(default_factory=new_id)
     prompt: str = Field(min_length=1)
@@ -112,33 +112,84 @@ class ModelCompareRequest(AppBaseModel):
     created_at: datetime = Field(default_factory=utc_now)
 
 
+class ModelCompareCandidateResult(AppBaseModel):
+    """H2: result for one candidate model in a comparison run."""
+
+    prompt: str = Field(min_length=1)
+    model_name: str = Field(min_length=1, max_length=128)
+    output: str = ""
+    prompt_tokens: int = Field(default=0, ge=0)
+    completion_tokens: int = Field(default=0, ge=0)
+    latency_ms: float = Field(default=0, ge=0)
+    error: str | None = None
+
+
 class ModelCompareResult(AppBaseModel):
-    """H2 预留：多模型对比结果 DTO；真实 stub 服务将在后续步骤实现。"""
+    """H2: aggregate result for a mock/stub comparison run."""
 
     request_id: str = Field(min_length=1)
+    prompt: str = ""
+    results: list[ModelCompareCandidateResult] = Field(default_factory=list)
+    # Backward-compatible Step 2 placeholders; new code should prefer results.
     outputs: dict[str, str] = Field(default_factory=dict)
     errors: dict[str, str] = Field(default_factory=dict)
     created_at: datetime = Field(default_factory=utc_now)
 
 
+class AttachmentInput(AppBaseModel):
+    """H3: reserved image/file input metadata. No parsing is implemented."""
+
+    path: str = Field(min_length=1)
+    media_type: Literal["image", "file"] = "file"
+    mime_type: str | None = None
+    description: str = ""
+
+
 class MultimodalInput(AppBaseModel):
-    """H3 预留：图文上传输入 DTO，不包含文件解析实现。"""
+    """H3: reserved multimodal input DTO without OCR or image recognition."""
 
     text: str | None = None
+    attachments: list[AttachmentInput] = Field(default_factory=list)
+    # Backward-compatible Step 2 placeholder.
     attachment_paths: list[str] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class AudioInput(AppBaseModel):
-    """H4 预留：语音输入/输出 DTO，不包含音频处理实现。"""
+    """H4: reserved audio input DTO without speech processing implementation."""
 
     audio_path: str
     mime_type: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class SpeechToTextResult(AppBaseModel):
+    """H4: reserved speech-to-text result DTO."""
+
+    text: str = ""
+    language: str | None = None
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    error: str | None = None
+
+
+class TextToSpeechRequest(AppBaseModel):
+    """H4: reserved text-to-speech request DTO."""
+
+    text: str = Field(min_length=1)
+    voice: str | None = None
+    output_format: str = "wav"
+
+
+class ToolDefinition(AppBaseModel):
+    """H5: safe metadata for a future tool; no executable code is stored."""
+
+    name: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=500)
+    parameters_schema: dict[str, Any] = Field(default_factory=dict)
+
+
 class ToolCallRequest(AppBaseModel):
-    """H5 预留：工具调用请求 DTO，不包含真实工具执行。"""
+    """H5: reserved tool call request DTO."""
 
     id: str = Field(default_factory=new_id)
     tool_name: str = Field(min_length=1)

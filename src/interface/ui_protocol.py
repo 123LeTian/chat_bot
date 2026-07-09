@@ -1,6 +1,8 @@
-"""统一 UI 协议。
+"""H1 unified UI protocol.
 
-TUI 是当前实现，后续 WebUI 可以按同一协议适配业务层。
+TUI is the current implementation. A future WebUI should adapt HTTP or
+WebSocket events to this same async protocol without changing core managers.
+Step 8 reserves that boundary only and does not introduce any web framework.
 """
 
 from __future__ import annotations
@@ -14,28 +16,28 @@ from src.models.schemas import Preset, Session, User
 
 @runtime_checkable
 class UIProtocol(Protocol):
-    """所有 UI 实现需要提供的异步交互能力。"""
+    """Async interaction abilities shared by TUI and future WebUI adapters."""
 
     async def start(self) -> None:
-        """启动 UI 主循环。"""
+        """Start the UI event loop."""
 
     async def show_main_menu(self) -> str:
-        """展示主菜单并返回用户选择。"""
+        """Show the main menu and return the selected command."""
 
     async def show_chat(self, session: Session) -> None:
-        """展示指定会话的聊天界面。"""
+        """Show a chat session."""
 
     async def choose_user(self) -> User | None:
-        """选择或创建当前用户。"""
+        """Choose or create the current user."""
 
     async def choose_session(self) -> Session | None:
-        """选择当前用户的历史会话。"""
+        """Choose a session for the current user."""
 
     async def choose_preset(self) -> Preset | None:
-        """选择会话预设，None 表示不使用预设。"""
+        """Choose a preset; None means no preset."""
 
     async def render_stream(self, events: AsyncIterable[ChatStreamEvent]) -> str:
-        """渲染 ChatEngine 流式事件并返回完整 AI 回复。"""
+        """Render ChatEngine stream events and return the full AI response."""
 
     async def show_error(self, message: str) -> None:
-        """展示错误信息。"""
+        """Show an error message."""

@@ -1,31 +1,41 @@
 """数据模型层。"""
 
 from src.models.schemas import (
+    AttachmentInput,
     AudioInput,
     Message,
+    ModelCompareCandidateResult,
     ModelCompareRequest,
     ModelCompareResult,
     MultimodalInput,
     Preset,
     Session,
+    SpeechToTextResult,
+    TextToSpeechRequest,
     TokenStats,
     ToolCallRequest,
     ToolCallResult,
+    ToolDefinition,
     User,
     UserConfig,
 )
 
 __all__ = [
+    "AttachmentInput",
     "AudioInput",
     "Message",
+    "ModelCompareCandidateResult",
     "ModelCompareRequest",
     "ModelCompareResult",
     "MultimodalInput",
     "Preset",
     "Session",
+    "SpeechToTextResult",
+    "TextToSpeechRequest",
     "TokenStats",
     "ToolCallRequest",
     "ToolCallResult",
+    "ToolDefinition",
     "User",
     "UserConfig",
 ]
