@@ -175,9 +175,14 @@ class ChatEngine:
             messages.append(SystemMessage(content=preset.system_prompt))
         messages.extend(history_messages)
         current = HumanMessage(content=user_input)
-        messages.append(current)
-        # 当前用户输入加入 history 实例，供测试和后续链路验证 memory 参与。
-        message_history.add_message(current)
+        latest_history = history_messages[-1] if history_messages else None
+        already_saved = (
+            isinstance(latest_history, HumanMessage) and str(latest_history.content) == user_input
+        )
+        if not already_saved:
+            messages.append(current)
+            # 当前用户输入加入 history 实例，供测试和后续链路验证 memory 参与。
+            message_history.add_message(current)
         self.last_message_history = message_history
         self.last_built_messages = list(messages)
         return messages

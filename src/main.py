@@ -1,12 +1,17 @@
-"""项目入口。
-
-当前 Step 1 只提供非交互式 smoke 检查，后续步骤会在这里接入 TUI。
-"""
+"""项目入口。"""
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 from pathlib import Path
+from typing import Any
+
+import yaml
+
+from src.core import ChatEngine, ChatEngineConfig, PresetManager, SessionManager, UserManager
+from src.storage import StorageFactory
+from src.ui.tui import TUIApplication
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -36,7 +41,7 @@ REQUIRED_DIRECTORIES = (
 
 
 def _missing_paths(paths: tuple[str, ...]) -> list[str]:
-    """返回缺失路径列表；Step 1 的 smoke 检查只读文件系统，不创建业务数据。"""
+    """返回缺失路径列表；smoke 只读文件系统，不创建业务数据。"""
 
     return [path for path in paths if not (PROJECT_ROOT / path).exists()]
 
@@ -62,6 +67,36 @@ def run_smoke_check() -> int:
     return 0
 
 
+def load_config() -> dict[str, Any]:
+    with (PROJECT_ROOT / "config.yaml").open("r", encoding="utf-8") as config_file:
+        loaded = yaml.safe_load(config_file) or {}
+    if not isinstance(loaded, dict):
+        raise ValueError("config.yaml 顶层必须是映射结构")
+    return loaded
+
+
+async def run_tui() -> int:
+    config = load_config()
+    storage = StorageFactory.create(config)
+    await storage.initialize()
+    try:
+        user_manager = UserManager(storage)
+        preset_manager = PresetManager(storage, config)
+        session_manager = SessionManager(storage, config)
+        chat_engine = ChatEngine(storage, ChatEngineConfig.from_mapping(config))
+        app = TUIApplication(
+            user_manager,
+            preset_manager,
+            session_manager,
+            chat_engine,
+            config=config,
+        )
+        await app.start()
+    finally:
+        await storage.close()
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="langchain-chat 教学项目入口")
     parser.add_argument(
@@ -79,8 +114,7 @@ def main() -> int:
     if args.smoke:
         return run_smoke_check()
 
-    parser.print_help()
-    return 0
+    return asyncio.run(run_tui())
 
 
 if __name__ == "__main__":
