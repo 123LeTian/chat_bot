@@ -176,6 +176,15 @@ A1 的验收重点是“必须体现 LangChain Memory 机制”。设计策略�
 - 模型切换时只更换 LLM provider，不重置 Memory；这样 A5 可以保留上下文。
 - mock 模式也走同一 Memory 入口，测试可以验证历史消息确实参与第二轮回答。
 
+Step 5 已落地的实现为 `src/core/chat_engine.py` 中的 `SessionChatMessageHistory`：
+
+- `SessionChatMessageHistory` 继承 LangChain 的 `BaseChatMessageHistory`，通过 `StorageBackend.list_messages(session_id)` 异步加载当前会话历史。
+- 存储层 `human`、`ai`、`system` 消息分别转换为 LangChain `HumanMessage`、`AIMessage`、`SystemMessage`。
+- `ChatEngine.build_messages()` 会把系统预设 prompt 放在消息序列前部，再追加 `SessionChatMessageHistory` 加载出的历史消息和当前用户输入。
+- `MockChatModel` 与真实 `ChatOpenAI` 都消费同一套 LangChain message 序列，mock 模式不会绕过核心消息构造逻辑。
+- `ChatEngine.switch_model()` 只更新当前模型名，不清空或重建存储历史；下一轮仍通过同一 `session_id` 加载历史消息。
+- 测试 `tests/test_chat_engine.py` 覆盖 message history 构造、历史消息加载、系统 prompt 顺序、模型切换保留历史和 mock 流式输出。
+
 ## 10. 存储层设计
 
 存储层采用可插拔后端：

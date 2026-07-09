@@ -1,0 +1,315 @@
+"""LangChain 对话引擎核心。"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+from collections.abc import AsyncIterator, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from dotenv import load_dotenv
+from langchain_core.chat_history import BaseChatMessageHistory
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_openai import ChatOpenAI
+from pydantic import BaseModel, Field
+
+from src.models.schemas import Message, Preset, TokenStats
+from src.storage.base import StorageBackend
+
+StreamEventType = Literal["chunk", "done"]
+
+
+class ChatEngineError(RuntimeError):
+    """对话引擎错误，供 SessionManager/TUI 捕获并记录。"""
+
+
+class ChatEngineConfig(BaseModel):
+    """ChatEngine 可提交配置；敏感值只从环境读取，不写入记录。"""
+
+    model_name: str = Field(default="mock-chat", min_length=1)
+    api_base_url: str | None = None
+    api_key: str | None = None
+    mock_mode: bool = True
+    timeout_seconds: float = Field(default=30, gt=0)
+    max_retries: int = Field(default=2, ge=0)
+    streaming: bool = True
+
+    @classmethod
+    def from_mapping(cls, config: Mapping[str, Any] | None = None) -> ChatEngineConfig:
+        load_dotenv()
+        llm_config = config.get("llm", {}) if config else {}
+        if not isinstance(llm_config, Mapping):
+            llm_config = {}
+
+        api_key = os.getenv("API_KEY") or None
+        model_name = os.getenv("MODEL_NAME") or str(llm_config.get("default_model", "mock-chat"))
+        mock_value = os.getenv("MOCK_MODE")
+        if mock_value is None:
+            mock_mode = bool(llm_config.get("mock_mode", True)) or not api_key
+        else:
+            mock_mode = mock_value.lower() in {"1", "true", "yes", "on"} or not api_key
+
+        return cls(
+            model_name=model_name,
+            api_base_url=os.getenv("API_BASE_URL") or None,
+            api_key=api_key,
+            mock_mode=mock_mode,
+            timeout_seconds=float(llm_config.get("timeout_seconds", 30)),
+            max_retries=int(llm_config.get("max_retries", 2)),
+            streaming=True,
+        )
+
+
+@dataclass(frozen=True)
+class ChatStreamEvent:
+    """stream_chat 产出的事件。"""
+
+    type: StreamEventType
+    content: str
+    token_stats: TokenStats | None = None
+    model_name: str | None = None
+
+
+class SessionChatMessageHistory(BaseChatMessageHistory):
+    """从存储层加载并维护当前会话的 LangChain message history。"""
+
+    def __init__(self, session_id: str, storage: StorageBackend) -> None:
+        self.session_id = session_id
+        self.storage = storage
+        self._messages: list[BaseMessage] = []
+        self.load_count = 0
+
+    @property
+    def messages(self) -> list[BaseMessage]:
+        return list(self._messages)
+
+    async def load(self) -> list[BaseMessage]:
+        stored_messages = await self.storage.list_messages(self.session_id)
+        self._messages = [stored_message_to_langchain(item) for item in stored_messages]
+        self.load_count += 1
+        return self.messages
+
+    def add_message(self, message: BaseMessage) -> None:
+        self._messages.append(message)
+
+    def clear(self) -> None:
+        self._messages.clear()
+
+
+class MockChatModel:
+    """本地 mock 流式模型；不访问真实 API，但复用 LangChain 消息构造。"""
+
+    def __init__(self, model_name: str = "mock-chat", fail_times: int = 0) -> None:
+        self.model_name = model_name
+        self.fail_times = fail_times
+        self.calls = 0
+
+    async def astream(self, messages: Sequence[BaseMessage]) -> AsyncIterator[str]:
+        self.calls += 1
+        if self.calls <= self.fail_times:
+            raise TimeoutError("mock timeout")
+
+        latest_user = _latest_human_content(messages)
+        history_count = sum(isinstance(message, (HumanMessage, AIMessage)) for message in messages)
+        text = f"Mock({self.model_name}) 回复：{latest_user[:40]}；历史消息数 {history_count}。"
+        for chunk in _split_text(text, size=8):
+            await asyncio.sleep(0)
+            yield chunk
+
+
+class ChatEngine:
+    """负责构造 LangChain 消息、调用模型流、重试和 token 统计。"""
+
+    def __init__(
+        self,
+        storage: StorageBackend,
+        config: Mapping[str, Any] | ChatEngineConfig | None = None,
+        model: Any | None = None,
+    ) -> None:
+        self.storage = storage
+        if isinstance(config, ChatEngineConfig):
+            self.config = config
+        else:
+            self.config = ChatEngineConfig.from_mapping(config)
+        self.model_name = self.config.model_name
+        self._injected_model = model
+        self._model: Any | None = model
+        self.last_message_history: SessionChatMessageHistory | None = None
+        self.last_built_messages: list[BaseMessage] = []
+
+    async def stream_chat(
+        self,
+        session_id: str,
+        user_input: str,
+        preset: Preset | None = None,
+    ) -> AsyncIterator[ChatStreamEvent]:
+        if not user_input.strip():
+            raise ChatEngineError("用户输入不能为空")
+
+        message_history = self.create_message_history(session_id)
+        messages = await self.build_messages(message_history, user_input, preset)
+        output_chunks: list[str] = []
+        async for chunk in self._stream_with_retry(messages):
+            output_chunks.append(chunk)
+            yield ChatStreamEvent(type="chunk", content=chunk, model_name=self.model_name)
+
+        content = "".join(output_chunks)
+        stats = self.parse_token_usage(messages, content, None)
+        yield ChatStreamEvent(
+            type="done",
+            content=content,
+            token_stats=stats,
+            model_name=self.model_name,
+        )
+
+    async def build_messages(
+        self,
+        message_history: SessionChatMessageHistory,
+        user_input: str,
+        preset: Preset | None = None,
+    ) -> list[BaseMessage]:
+        history_messages = await message_history.load()
+        messages: list[BaseMessage] = []
+        if preset is not None:
+            messages.append(SystemMessage(content=preset.system_prompt))
+        messages.extend(history_messages)
+        current = HumanMessage(content=user_input)
+        messages.append(current)
+        # 当前用户输入加入 history 实例，供测试和后续链路验证 memory 参与。
+        message_history.add_message(current)
+        self.last_message_history = message_history
+        self.last_built_messages = list(messages)
+        return messages
+
+    def create_message_history(self, session_id: str) -> SessionChatMessageHistory:
+        return SessionChatMessageHistory(session_id=session_id, storage=self.storage)
+
+    def switch_model(self, model_name: str) -> None:
+        if not model_name.strip():
+            raise ChatEngineError("模型名称不能为空")
+        self.model_name = model_name
+        if self._injected_model is None:
+            self._model = None
+
+    def parse_token_usage(
+        self,
+        prompt_messages: Sequence[BaseMessage],
+        completion_text: str,
+        response: Any | None,
+    ) -> TokenStats:
+        usage = _extract_usage(response)
+        if usage is not None:
+            prompt_tokens, completion_tokens = usage
+        else:
+            prompt_text = "\n".join(str(message.content) for message in prompt_messages)
+            prompt_tokens = estimate_tokens(prompt_text)
+            completion_tokens = estimate_tokens(completion_text)
+        return TokenStats(
+            session_id="chat-engine-turn",
+            total_prompt_tokens=max(prompt_tokens, 0),
+            total_completion_tokens=max(completion_tokens, 0),
+        )
+
+    async def _stream_with_retry(self, messages: Sequence[BaseMessage]) -> AsyncIterator[str]:
+        attempts = self.config.max_retries + 1
+        last_error: Exception | None = None
+        for attempt in range(attempts):
+            try:
+                async for chunk in self._call_model_astream(messages):
+                    yield chunk
+                return
+            except TimeoutError as exc:
+                last_error = exc
+                if attempt >= attempts - 1:
+                    break
+                await asyncio.sleep(0)
+            except asyncio.TimeoutError as exc:
+                last_error = exc
+                if attempt >= attempts - 1:
+                    break
+                await asyncio.sleep(0)
+            except Exception as exc:
+                raise ChatEngineError(f"LLM 调用失败: {exc}") from exc
+        raise ChatEngineError(f"LLM 调用超时，已重试 {self.config.max_retries} 次") from last_error
+
+    async def _call_model_astream(self, messages: Sequence[BaseMessage]) -> AsyncIterator[str]:
+        model = self._get_model()
+        async for chunk in model.astream(messages):
+            yield _chunk_to_text(chunk)
+
+    def _get_model(self) -> Any:
+        if self._model is not None:
+            return self._model
+        if self.config.mock_mode:
+            self._model = MockChatModel(self.model_name)
+        else:
+            if not self.config.api_key:
+                raise ChatEngineError("真实模式需要 API_KEY")
+            self._model = ChatOpenAI(
+                model=self.model_name,
+                api_key=self.config.api_key,
+                base_url=self.config.api_base_url,
+                streaming=self.config.streaming,
+                timeout=self.config.timeout_seconds,
+                max_retries=self.config.max_retries,
+            )
+        return self._model
+
+
+def stored_message_to_langchain(message: Message) -> BaseMessage:
+    if message.role == "human":
+        return HumanMessage(content=message.content)
+    if message.role == "ai":
+        return AIMessage(content=message.content)
+    if message.role == "system":
+        return SystemMessage(content=message.content)
+    raise ChatEngineError(f"不支持的消息角色: {message.role}")
+
+
+def estimate_tokens(text: str) -> int:
+    stripped = text.strip()
+    if not stripped:
+        return 0
+    # 简单估算用于 mock 和无法读取 usage_metadata 的情况，不写死固定 token。
+    return max(1, len(stripped) // 4 + (1 if len(stripped) % 4 else 0))
+
+
+def _extract_usage(response: Any | None) -> tuple[int, int] | None:
+    if response is None:
+        return None
+    usage = getattr(response, "usage_metadata", None)
+    if isinstance(usage, Mapping):
+        prompt = usage.get("input_tokens", usage.get("prompt_tokens"))
+        completion = usage.get("output_tokens", usage.get("completion_tokens"))
+        if isinstance(prompt, int) and isinstance(completion, int):
+            return prompt, completion
+    metadata = getattr(response, "response_metadata", None)
+    if isinstance(metadata, Mapping):
+        token_usage = metadata.get("token_usage")
+        if isinstance(token_usage, Mapping):
+            prompt = token_usage.get("prompt_tokens")
+            completion = token_usage.get("completion_tokens")
+            if isinstance(prompt, int) and isinstance(completion, int):
+                return prompt, completion
+    return None
+
+
+def _chunk_to_text(chunk: Any) -> str:
+    content = getattr(chunk, "content", chunk)
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(str(item) for item in content)
+    return str(content)
+
+
+def _latest_human_content(messages: Sequence[BaseMessage]) -> str:
+    for message in reversed(messages):
+        if isinstance(message, HumanMessage):
+            return str(message.content)
+    return ""
+
+
+def _split_text(text: str, size: int) -> list[str]:
+    return [text[index : index + size] for index in range(0, len(text), size)]
