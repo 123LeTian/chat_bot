@@ -77,3 +77,16 @@ Step 2 目标是实现 Pydantic 数据模型与存储接口契约，不进入 St
 | Why | 先固定数据契约和存储接口，后续后端、业务层和 UI 才能围绕同一模型协作，减少返工。 |
 | Who | 面向后续存储实现者、业务层实现者、测试编写者和学习 Pydantic/抽象接口的读者。 |
 | How | 使用 Pydantic 做字段校验和序列化，用 ABC 定义异步存储接口，用测试验证模型和接口契约。 |
+
+## 矩阵状态修正记录
+
+人工确认后发现 `docs/requirements_traceability_matrix.md` 中部分完整业务功能被标记为 `Tested`，容易造成“模型/契约已测试”等同于“完整功能已测试”的误解。本次只做最小文档修正：
+
+- A-G 中尚未完整实现的业务功能统一保持 `Planned`。
+- H2-H5 当前只提供 DTO/接口基础，因此标记为 `Interface Planned`。
+- 删除完整业务功能的 `Tested`/`Verified` 状态表达。
+- 在 Notes 中明确写入：`Step 2 only provides data model / contract foundation; full feature will be implemented in later steps.`
+- 未修改任何 `src` 业务代码。
+- 未进入 Step 3。
+
+本次修正后重新执行 smoke、ruff、pytest，最终均通过。
