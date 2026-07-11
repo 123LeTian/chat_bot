@@ -11,6 +11,7 @@ from src.core import (
     ChatEngine,
     ChatEngineConfig,
     ConfigManager,
+    ModelManager,
     PresetManager,
     SessionManager,
     StructuredLogger,
@@ -86,6 +87,7 @@ async def run_tui() -> int:
         user_manager = UserManager(storage, structured_logger)
         preset_manager = PresetManager(storage, config, structured_logger)
         session_manager = SessionManager(storage, config, structured_logger)
+        model_manager = ModelManager(storage, config)
         chat_engine = ChatEngine(
             storage,
             ChatEngineConfig.from_mapping(config),
@@ -97,6 +99,7 @@ async def run_tui() -> int:
             session_manager,
             chat_engine,
             config=config,
+            model_manager=model_manager,
         )
         await app.start()
     finally:

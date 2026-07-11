@@ -55,3 +55,13 @@ Step 9 review basis: original requirements document `docs/需求说明文档.md`
 | One user/AI/token rendering path | `screens.render_user_bubble`, `chat_view.render_chat_stream`, app-level persisted totals | captured renderer tests | Complete |
 | Standalone chat help lifecycle | `_run_help_page` clears and restores chat header | TUI logic/full regression | Complete |
 | Main-menu batch export | strict `parse_index_selection`; current-session export remains `/export` only | parser and screen tests | Complete |
+# Debug Round 03 traceability
+
+| Requirement | Implementation | Verification |
+|---|---|---|
+| Persisted safe model CRUD | `ModelDefinition`, `ModelManager` | `tests/test_model_manager.py` |
+| Per-user default model | `ModelManager.set/get_user_default` via `UserConfig` | `tests/test_model_manager.py` |
+| Persisted session preset switch | `SessionManager.update_session_preset`; all storage backends | manager/storage regression suite |
+| Help/menu propagation | `_run_help_page` returns nested command result | TUI regression suite |
+| Startup display minimum | injectable monotonic clock/sleeper | TUI logic regression suite |
+| Unified exit screen | `render_exit_screen`, `TUIApplication.start` | renderer/TUI regression suite |

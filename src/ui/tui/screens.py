@@ -10,7 +10,7 @@ from rich.console import Console
 from rich.text import Text
 
 from src.core.session_manager import SearchResult
-from src.models.schemas import Preset, Session, User
+from src.models.schemas import ModelDefinition, Preset, Session, User
 
 WIDTH = 72
 MAJOR = "=" * WIDTH
@@ -92,7 +92,7 @@ def render_welcome_back(
         _block(
             f"👋 欢迎回来，{user.username}！",
             ["📊 数据统计：", f"   - 最近会话：{session_count} 个", f"   - 上次使用：{last}"],
-            "[ Enter ] 进入主菜单",
+            "按 [Enter] 进入主菜单：",
         )
     )
 
@@ -204,8 +204,7 @@ def render_history_sessions(
         _block(
             f"🕘 历史会话（当前用户：{user.username}）",
             rows or ["暂无数据。"],
-            "[l] 加载对话  [r] 重命名  [d] 删除  [b] 返回主菜单\n"
-            "  ▸ 请输入操作指令：",
+            "[l] 加载对话  [r] 重命名  [d] 删除  [b] 返回主菜单\n  ▸ 请输入操作指令：",
         )
     )
 
@@ -239,19 +238,34 @@ def render_search_results(console: Console, results: list[SearchResult]) -> None
     )
 
 
-def render_model_config(console: Console, user: User, default_preset_name: str) -> None:
+def render_model_config(
+    console: Console,
+    user: User,
+    default_preset_name: str,
+    models: list[ModelDefinition] | None = None,
+) -> None:
+    del default_preset_name
+
+    def row(index: int, model: ModelDefinition) -> str:
+        marker = "  [默认]" if model.model_name == user.default_model else ""
+        return f"[{index}] {model.display_name} - {model.description}{marker}"
+
+    builtins = [model for model in (models or []) if model.is_builtin]
+    custom = [model for model in (models or []) if not model.is_builtin]
     console.print(
         _block(
-            "⚙️ 模型管理",
+            f"⚙️ 模型管理（当前用户：{user.username}）",
             [
-                f"默认模型: {user.default_model}",
-                f"默认预设: {default_preset_name}",
+                "[ 系统内置 · 只读 ]",
+                *[row(i, model) for i, model in enumerate(builtins, 1)],
                 "",
-                "[1] 修改默认模型",
-                "[2] 修改默认预设",
-                "[3] 查看可用模型",
-                "[4] 查看会话预设",
-                "[5] 新增自定义预设",
+                "[ 自定义模型 ]",
+                *(
+                    [row(i, model) for i, model in enumerate(custom, len(builtins) + 1)]
+                    or ["暂无自定义模型。"]
+                ),
+                "[v] 查看模型  [a] 新增  [e] 编辑  [d] 删除",
+                "[s] 设为默认模型  [t] 测试模型连接",
                 "[b] 返回",
             ],
             "▸ 请选择功能：",
@@ -263,7 +277,7 @@ def render_system_settings(console: Console) -> None:
     console.print(
         _block(
             "🎭 会话预设管理",
-            ["[1] 查看预设", "[2] 新增预设", "[3] 编辑预设", "[4] 删除预设", "[b] 返回"],
+            ["[c] 查看预设", "[a] 新增预设", "[e] 编辑预设", "[d] 删除预设", "[b] 返回"],
             "▸ 请选择功能：",
         )
     )
@@ -349,3 +363,19 @@ def format_preset_name(preset: Preset | None) -> str:
     if preset is None:
         return "不使用预设"
     return f"{preset.name} ({'内置' if preset.is_builtin else '自定义'})"
+
+
+def render_exit_screen(console: Console, username: str | None = None) -> None:
+    message = f"👋 欢迎下次再来，{username}！" if username else "👋 欢迎下次再来！"
+    console.print(
+        "\n".join(
+            [
+                MAJOR,
+                "                  LANG-CHAIN",
+                "                   CHAT-BOT",
+                MAJOR,
+                f"  {message}",
+                MINOR,
+            ]
+        )
+    )

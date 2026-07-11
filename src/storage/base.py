@@ -82,6 +82,10 @@ class StorageBackend(ABC):
         """更新会话当前模型名称。"""
 
     @abstractmethod
+    async def update_session_preset(self, session_id: str, preset_id: str | None) -> Session:
+        """Persist the active preset (or no preset) for a session."""
+
+    @abstractmethod
     async def delete_session(self, session_id: str) -> None:
         """删除会话及其消息。"""
 

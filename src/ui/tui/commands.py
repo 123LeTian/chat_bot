@@ -6,6 +6,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
+
+
+class CommandResult(StrEnum):
+    STAY = "stay"
+    RETURN_CHAT = "return_chat"
+    EXIT_CHAT_TO_MENU = "exit_chat"
+    EXIT_APP = "exit_app"
 
 
 @dataclass(frozen=True)

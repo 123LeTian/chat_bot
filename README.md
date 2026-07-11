@@ -220,3 +220,8 @@ Real MySQL integration requires external service configuration. It runs only whe
 | Why | It demonstrates phased architecture, safe defaults, testable async design, and audit-friendly records. |
 | Who | Students and maintainers learning LangChain, async Python, layered design, and practical project governance. |
 | How | Each step adds scoped functionality, tests it with mock-safe paths, records quality outputs, and commits with tags. |
+# Debug Round 03 interaction notes
+
+The TUI model-management page supports persisted custom model metadata, built-in read-only definitions, per-user defaults, and safe connection tests. API keys are never saved: configure only the environment-variable name on a model definition and provide its value through the process environment.
+
+Chat `/model` and `/preset` switches preserve message history and persist the new session state. `/preset` supports selecting “no preset”. `/help` commands propagate `/menu` and `/quit` to the application router.

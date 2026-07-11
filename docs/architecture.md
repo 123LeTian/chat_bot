@@ -308,3 +308,8 @@ acceptance-oriented view.
 - Anti-hallucination review checks that README and traceability statuses do not
   claim full WebUI, multimodal, speech, real multi-model API, or real tool
   calling implementations.
+# Debug Round 03 model and session state contracts
+
+`ModelManager` owns the safe model catalog. Built-in definitions come from application configuration and are read-only; custom definitions are stored atomically as UTF-8 JSON. Only an API-key environment-variable name is stored. Per-user model defaults use `UserConfig` storage.
+
+Session model and preset switches are business operations on `SessionManager`. `StorageBackend.update_session_preset()` is implemented consistently by SQLite, MySQL, and File backends, so reloading a session preserves the selected preset (including an explicit no-preset value).

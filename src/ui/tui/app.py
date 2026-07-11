@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterable, Mapping
+import asyncio
+import time
+from collections.abc import AsyncIterable, Awaitable, Callable, Mapping
 from typing import Any
 
 from prompt_toolkit import PromptSession
@@ -10,7 +12,14 @@ from prompt_toolkit.patch_stdout import patch_stdout
 from rich.console import Console
 from rich.markdown import Markdown
 
-from src.core import ChatEngine, ChatEngineError, PresetManager, SessionManager, UserManager
+from src.core import (
+    ChatEngine,
+    ChatEngineError,
+    ModelManager,
+    PresetManager,
+    SessionManager,
+    UserManager,
+)
 from src.core.chat_engine import ChatStreamEvent
 from src.interface.ui_protocol import UIProtocol
 from src.models.schemas import Preset, Session, TokenStats, User
@@ -34,6 +43,7 @@ from src.ui.tui.screens import (
     render_chat_header,
     render_delete_session_confirm,
     render_delete_user_confirm,
+    render_exit_screen,
     render_export_menu,
     render_help_panel,
     render_history_sessions,
@@ -87,6 +97,10 @@ class TUIApplication(UIProtocol):
         prompt: AsyncPrompt | None = None,
         config: Mapping[str, Any] | None = None,
         screen_controller: ScreenController | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        sleeper: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        startup_min_seconds: float = 1.5,
+        model_manager: ModelManager | None = None,
     ) -> None:
         self.user_manager = user_manager
         self.preset_manager = preset_manager
@@ -100,6 +114,11 @@ class TUIApplication(UIProtocol):
         )
         self.running = False
         self._current_session: Session | None = None
+        self._current_preset: Preset | None = None
+        self.clock = clock
+        self.sleeper = sleeper
+        self.startup_min_seconds = startup_min_seconds
+        self.model_manager = model_manager or ModelManager(session_manager.storage, self.config)
 
     # ── 主入口 ───────────────────────────────────────────────
 
@@ -111,12 +130,16 @@ class TUIApplication(UIProtocol):
         except (KeyboardInterrupt, EOFError):
             self.console.print("\n已退出。", style="yellow")
         finally:
+            current = self.user_manager.current_user
+            self.screen.begin_screen()
+            render_exit_screen(self.console, current.username if current else None)
             self.running = False
 
     async def _run_welcome_flow(self) -> None:
         """欢迎 → 登录/创建 → 主菜单循环。"""
         self.screen.begin_screen()
         render_welcome_banner(self.console)
+        started = self.clock()
 
         # The status banner must be visible before the real storage query.
         try:
@@ -124,6 +147,9 @@ class TUIApplication(UIProtocol):
         except Exception as exc:
             self.console.print(build_error_panel(f"用户状态检查失败：{exc}"))
             return
+        remaining = max(0.0, self.startup_min_seconds - (self.clock() - started))
+        if remaining:
+            await self.sleeper(remaining)
         current = self.user_manager.current_user
         if current is not None and any(user.id == current.id for user in users):
             self.sync_current_user(current)
@@ -153,7 +179,7 @@ class TUIApplication(UIProtocol):
             len(sessions),
             last_login=user.updated_at,
         )
-        await self.safe_prompt("按 Enter 进入主菜单：")
+        await self.safe_prompt("  按 [Enter] 进入主菜单：")
 
     async def _run_login_flow(self) -> None:
         """登录 / 创建用户流程。"""
@@ -256,6 +282,7 @@ class TUIApplication(UIProtocol):
             preset_id=preset.id if preset is not None else None,
         )
         self._current_session = session
+        self._current_preset = preset
 
         # 4. 进入聊天
         await self._run_chat_loop(session, preset)
@@ -344,7 +371,7 @@ class TUIApplication(UIProtocol):
             # 命令处理
             cmd = parse_chat_command(text)
             if cmd is not None:
-                result = await self._handle_chat_command(cmd, session, preset)
+                result = await self._handle_chat_command(cmd, session, self._current_preset)
                 if result == "exit_chat":
                     self._current_session = None
                     return
@@ -355,7 +382,7 @@ class TUIApplication(UIProtocol):
                 continue
 
             # 正常对话轮次
-            await self._process_chat_turn(session, text, preset)
+            await self._process_chat_turn(session, text, self._current_preset)
 
     async def _handle_chat_command(
         self,
@@ -395,9 +422,16 @@ class TUIApplication(UIProtocol):
 
         if name == "preset":
             preset = await self._flow_select_preset(session.model_name)
-            if preset is not ... and preset is not None:
-                # 更新会话预设
-                pass  # preset 在下次对话时生效
+            if preset is not ...:
+                updated = await self.session_manager.update_session_preset(
+                    session.id, preset.id if preset is not None else None
+                )
+                self._current_session = updated
+                self._current_preset = preset
+                label = format_preset_name(preset) if preset else "无预设"
+                self.console.print(
+                    build_success_panel(f"已切换会话预设：{label}，历史上下文保留。")
+                )
             return None
 
         if name == "clear":
@@ -408,13 +442,12 @@ class TUIApplication(UIProtocol):
             return "exit_app"
 
         if name == "help":
-            await self._run_help_page(session, preset)
-            return None
+            return await self._run_help_page(session, preset)
 
         self.console.print(build_error_panel(f"未知命令：/{name}，输入 /help 查看帮助"))
         return None
 
-    async def _run_help_page(self, session: Session, preset: Preset | None) -> None:
+    async def _run_help_page(self, session: Session, preset: Preset | None) -> str | None:
         """Show help as an independent page and restore a stable chat view."""
         self.screen.begin_screen()
         render_help_panel(self.console)
@@ -428,7 +461,9 @@ class TUIApplication(UIProtocol):
                 continue
             if command.name == "help":  # type: ignore[attr-defined]
                 continue
-            await self._handle_chat_command(command, session, preset)
+            result = await self._handle_chat_command(command, session, preset)
+            if result in {"exit_chat", "exit_app"}:
+                return result
             break
         self.screen.begin_screen()
         render_chat_header(
@@ -437,6 +472,7 @@ class TUIApplication(UIProtocol):
             self.user_manager.require_current_user(),
             preset,
         )
+        return None
 
     async def _rename_current_session(self, session: Session) -> None:
         render_rename_session_prompt(self.console, session)
@@ -532,9 +568,7 @@ class TUIApplication(UIProtocol):
             if choice.lower() in {"l", "r", "d"}:
                 labels = {"l": "加载", "r": "重命名", "d": "删除"}
                 index = (
-                    await self.prompt_once(
-                        f"  ▸ 请输入要{labels[choice.lower()]}的会话序号："
-                    )
+                    await self.prompt_once(f"  ▸ 请输入要{labels[choice.lower()]}的会话序号：")
                 ).strip()
                 if choice.lower() == "l":
                     await self._load_session_by_index(sessions, index)
@@ -653,32 +687,88 @@ class TUIApplication(UIProtocol):
     # ── 模型配置 ─────────────────────────────────────────────
 
     async def _flow_model_config(self) -> None:
-        """模型配置流程。"""
+        """Persisted custom-model CRUD and per-user default management."""
         user = self.user_manager.require_current_user()
-        default_preset_name = "—"
-        if user.default_preset_id:
-            preset = await self.preset_manager.storage.get_preset(user.default_preset_id)
-            if preset:
-                default_preset_name = preset.name
-
         while True:
-            render_model_config(self.console, user, default_preset_name)
+            models = await self.model_manager.list_models()
+            user.default_model = await self.model_manager.get_user_default(
+                user.id, user.default_model
+            )
+            self.screen.begin_screen()
+            render_model_config(self.console, user, "", models)
             choice = (await self.prompt_once()).strip()
-
             if choice == "b":
                 return
-            if choice == "1":
-                await self._change_default_model(user)
-            elif choice == "2":
-                await self._change_default_preset(user)
-            elif choice == "3":
-                await self._show_available_models()
-            elif choice == "4":
-                await self._show_available_presets()
-            elif choice == "5":
-                await self.create_preset_flow()
-            else:
+            try:
+                if choice == "a":
+                    display_name = (await self.prompt_once("  ▸ 显示名称：")).strip()
+                    model_name = (await self.prompt_once("  ▸ 模型名称：")).strip()
+                    api_base_url = (await self.prompt_once("  ▸ API Base URL（可空）：")).strip()
+                    env_name = (await self.prompt_once("  ▸ API Key 环境变量名（可空）：")).strip()
+                    description = (await self.prompt_once("  ▸ 描述（可空）：")).strip()
+                    await self.model_manager.create_model(
+                        display_name=display_name,
+                        model_name=model_name,
+                        api_base_url=api_base_url,
+                        api_key_env_name=env_name,
+                        description=description,
+                    )
+                    self.console.print(build_success_panel("自定义模型已保存。"))
+                    continue
+                if choice in {"v", "e", "d", "s", "t"}:
+                    raw = (await self.prompt_once("  ▸ 请输入模型序号：")).strip()
+                    selected = select_by_index_or_id(models, raw)
+                    if selected is None:
+                        raise ValueError("模型序号无效")
+                    if choice == "v":
+                        model_type = "内置" if selected.is_builtin else "自定义"
+                        self.console.print(
+                            "\n".join(
+                                [
+                                    f"名称：{selected.display_name}",
+                                    f"模型：{selected.model_name}",
+                                    f"API Base URL：{selected.api_base_url or '—'}",
+                                    f"密钥环境变量：{selected.api_key_env_name or '—'}",
+                                    f"类型：{model_type}",
+                                ]
+                            )
+                        )
+                        await self.prompt_once("  按 [Enter] 返回：")
+                    elif choice == "s":
+                        await self.model_manager.set_user_default(user.id, selected.model_name)
+                        user.default_model = selected.model_name
+                        self.console.print(
+                            build_success_panel(f"默认模型已更新为：{selected.model_name}")
+                        )
+                    elif choice == "t":
+                        ok = await self.model_manager.test_connection(selected.id)
+                        self.console.print(
+                            build_success_panel("模型连接测试成功。")
+                            if ok
+                            else build_error_panel("模型连接测试失败。")
+                        )
+                    elif choice == "d":
+                        confirm = (await self.prompt_once("  ▸ 输入大写 DELETE 确认：")).strip()
+                        if confirm == "DELETE":
+                            await self.model_manager.delete_model(selected.id)
+                            self.console.print(build_success_panel("自定义模型已删除。"))
+                    else:
+                        display = (
+                            await self.prompt_once(f"  ▸ 显示名称 [{selected.display_name}]：")
+                        ).strip()
+                        description = (
+                            await self.prompt_once(f"  ▸ 描述 [{selected.description}]：")
+                        ).strip()
+                        await self.model_manager.update_model(
+                            selected.id,
+                            display_name=display or selected.display_name,
+                            description=description or selected.description,
+                        )
+                        self.console.print(build_success_panel("自定义模型已更新。"))
+                    continue
                 self.console.print(build_error_panel("无效选项。"))
+            except ValueError as exc:
+                self.console.print(build_error_panel(str(exc)))
 
     async def _change_default_model(self, user: User) -> None:
         models = available_models(self.config, user.default_model)
@@ -1137,6 +1227,7 @@ class TUIApplication(UIProtocol):
         self.user_manager.current_user = user
         self.preset_manager.set_current_user(user)
         self.session_manager.set_current_user(user)
+        self.model_manager.set_current_user(user.id if user else None)
 
 
 # ── 工具函数 ─────────────────────────────────────────────────

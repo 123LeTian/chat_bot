@@ -86,6 +86,18 @@ class Preset(AppBaseModel):
     updated_at: datetime = Field(default_factory=utc_now)
 
 
+class ModelDefinition(AppBaseModel):
+    """Safe model metadata. API keys are referenced by environment-variable name only."""
+
+    id: str = Field(default_factory=new_id)
+    display_name: str = Field(min_length=1, max_length=128)
+    model_name: str = Field(min_length=1, max_length=128)
+    api_base_url: str = Field(default="", max_length=2048)
+    api_key_env_name: str = Field(default="", max_length=128)
+    description: str = Field(default="", max_length=500)
+    is_builtin: bool = False
+
+
 class UserConfig(AppBaseModel):
     id: str = Field(default_factory=new_id)
     user_id: str = Field(min_length=1)

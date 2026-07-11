@@ -132,6 +132,17 @@ class SessionManager:
         await self._get_owned_session(session_id)
         return await self.storage.update_session_model(session_id, model_name)
 
+    async def update_session_preset(self, session_id: str, preset_id: str | None) -> Session:
+        await self._get_owned_session(session_id)
+        if preset_id is not None:
+            preset = await self.storage.get_preset(preset_id)
+            if preset is None:
+                raise ValueError(f"预设不存在: {preset_id}")
+            user = self.require_current_user()
+            if not preset.is_builtin and preset.user_id != user.id:
+                raise ValueError("不能使用其他用户的预设")
+        return await self.storage.update_session_preset(session_id, preset_id)
+
     async def delete_session(self, session_id: str, *, confirm: bool = False) -> None:
         if not confirm:
             raise ValueError("删除会话必须传入 confirm=True")

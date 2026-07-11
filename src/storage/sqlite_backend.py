@@ -310,6 +310,21 @@ class SQLiteBackend(StorageBackend):
             raise ValueError(f"会话不存在: {session_id}")
         return session
 
+    async def update_session_preset(self, session_id: str, preset_id: str | None) -> Session:
+        conn = self._connection()
+        updated_at = utc_now()
+        cursor = await conn.execute(
+            "UPDATE sessions SET preset_id = ?, updated_at = ? WHERE id = ?",
+            (preset_id, _dt_to_text(updated_at), session_id),
+        )
+        await conn.commit()
+        if cursor.rowcount == 0:
+            raise ValueError(f"会话不存在: {session_id}")
+        session = await self.get_session(session_id)
+        if session is None:
+            raise ValueError(f"会话不存在: {session_id}")
+        return session
+
     async def delete_session(self, session_id: str) -> None:
         conn = self._connection()
         await conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))

@@ -108,9 +108,7 @@ class FileBackend(StorageBackend):
             filtered = [item for item in presets if item["user_id"] is None]
         else:
             filtered = [
-                item
-                for item in presets
-                if item["user_id"] is None or item["user_id"] == user_id
+                item for item in presets if item["user_id"] is None or item["user_id"] == user_id
             ]
         filtered.sort(key=lambda item: (not item["is_builtin"], item["created_at"]))
         return [Preset.model_validate(item) for item in filtered]
@@ -172,6 +170,17 @@ class FileBackend(StorageBackend):
             for item in data["sessions"]:
                 if item["id"] == session_id:
                     item["model_name"] = model_name
+                    item["updated_at"] = utc_now().isoformat()
+                    await self._save()
+                    return Session.model_validate(item)
+        raise ValueError(f"会话不存在: {session_id}")
+
+    async def update_session_preset(self, session_id: str, preset_id: str | None) -> Session:
+        async with self._lock:
+            data = self._store()
+            for item in data["sessions"]:
+                if item["id"] == session_id:
+                    item["preset_id"] = preset_id
                     item["updated_at"] = utc_now().isoformat()
                     await self._save()
                     return Session.model_validate(item)
