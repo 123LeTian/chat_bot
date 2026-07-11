@@ -1,136 +1,113 @@
-"""TUI 展示组件与格式化函数。"""
+"""Small borderless TUI formatters used by compatibility flows."""
 
 from __future__ import annotations
 
 from rich.markdown import Markdown
-from rich.panel import Panel
-from rich.table import Table
 from rich.text import Text
 
 from src.core.session_manager import SearchResult, UserStatistics
 from src.models.schemas import Message, Preset, Session, TokenStats, User
 
-
-def build_title_panel(title: str, subtitle: str = "") -> Panel:
-    text = Text(title, style="bold cyan")
-    if subtitle:
-        text.append(f"\n{subtitle}", style="dim")
-    return Panel(text, border_style="cyan")
+MAJOR = "=" * 72
+MINOR = "-" * 72
 
 
-def build_main_menu_table(current_user: User | None) -> Table:
-    table = Table(title="主菜单", show_lines=False)
-    table.add_column("命令", style="cyan", no_wrap=True)
-    table.add_column("功能")
-    table.add_row("1", "新建会话")
-    table.add_row("2", "历史会话")
-    table.add_row("3", "用户管理")
-    table.add_row("4", "预设管理")
-    table.add_row("5", "搜索消息")
-    table.add_row("6", "导出会话")
-    table.add_row("7", "设置")
-    table.add_row("q", "退出")
-    if current_user is not None:
-        table.caption = f"当前用户：{current_user.username}"
-    return table
+def _text(title: str, rows: list[str]) -> Text:
+    body = "\n".join(f"  {row}" if row else "" for row in rows)
+    return Text(f"{MAJOR}\n  {title}\n{MINOR}\n{body}")
 
 
-def build_users_table(users: list[User]) -> Table:
-    table = Table(title="用户列表")
-    table.add_column("序号", justify="right", no_wrap=True)
-    table.add_column("用户名")
-    table.add_column("默认模型")
-    for index, user in enumerate(users, start=1):
-        table.add_row(str(index), user.username, user.default_model)
-    return table
+def build_title_panel(title: str, subtitle: str = "") -> Text:
+    return _text(title, [subtitle] if subtitle else [])
 
 
-def build_sessions_table(sessions: list[Session]) -> Table:
-    table = Table(title="会话列表")
-    table.add_column("序号", justify="right", no_wrap=True)
-    table.add_column("标题")
-    table.add_column("模型")
-    table.add_column("Prompt")
-    table.add_column("Completion")
-    for index, session in enumerate(sessions, start=1):
-        table.add_row(
-            str(index),
-            session.title,
-            session.model_name,
-            str(session.total_prompt_tokens),
-            str(session.total_completion_tokens),
+def build_main_menu_table(current_user: User | None) -> Text:
+    user = current_user.username if current_user else "未登录"
+    return _text(
+        f"主菜单（当前用户：{user}）",
+        [
+            "[1] 新建聊天",
+            "[2] 历史会话",
+            "[3] 搜索消息",
+            "[4] 模型管理",
+            "[5] 会话预设管理",
+            "[6] 导出会话",
+            "[7] 用户管理",
+            "[q] 退出",
+        ],
+    )
+
+
+def build_users_table(users: list[User]) -> Text:
+    return _text(
+        "用户列表",
+        [f"[{i}] {u.username} · {u.default_model}" for i, u in enumerate(users, 1)]
+        or ["暂无数据。"],
+    )
+
+
+def build_sessions_table(sessions: list[Session]) -> Text:
+    rows: list[str] = []
+    for i, session in enumerate(sessions, 1):
+        created = session.created_at.strftime("%m-%d %H:%M")
+        updated = session.updated_at.strftime("%m-%d %H:%M")
+        rows.extend(
+            [
+                f"[{i}] {session.title}",
+                f"    模型: {session.model_name}",
+                f"    创建: {created} · 更新: {updated}",
+            ]
         )
-    return table
+    return _text("会话列表", rows or ["暂无数据。"])
 
 
-def build_presets_table(presets: list[Preset | None]) -> Table:
-    table = Table(title="预设列表")
-    table.add_column("序号", justify="right", no_wrap=True)
-    table.add_column("名称")
-    table.add_column("类型")
-    table.add_column("说明")
-    for index, preset in enumerate(presets, start=1):
-        if preset is None:
-            table.add_row(str(index), "不使用预设", "无", "直接使用用户输入")
-            continue
-        preset_type = "内置" if preset.is_builtin else "自定义"
-        table.add_row(str(index), preset.name, preset_type, preset.description)
-    return table
+def build_presets_table(presets: list[Preset | None]) -> Text:
+    rows = []
+    for i, preset in enumerate(presets, 1):
+        rows.append(
+            f"[{i}] {format_preset_label(preset)}" + (f" - {preset.description}" if preset else "")
+        )
+    return _text("预设列表", rows or ["暂无数据。"])
 
 
 def build_messages_markdown(messages: list[Message]) -> Markdown:
     if not messages:
         return Markdown("_暂无历史消息。_")
-    lines: list[str] = []
-    role_names = {"human": "用户", "ai": "助手", "system": "系统"}
-    for message in messages:
-        lines.append(f"### {role_names[message.role]}")
-        lines.append("")
-        lines.append(message.content)
-        lines.append("")
-    return Markdown("\n".join(lines))
+    names = {"human": "You", "ai": "AI", "system": "System"}
+    return Markdown("\n\n".join(f"[{names[m.role]}]\n\n{m.content}" for m in messages))
 
 
-
-def build_search_results_table(results: list[SearchResult]) -> Table:
-    table = Table(title="搜索结果")
-    table.add_column("序号", justify="right", no_wrap=True)
-    table.add_column("会话")
-    table.add_column("角色")
-    table.add_column("内容")
-    table.add_column("时间")
-    for index, result in enumerate(results, start=1):
-        table.add_row(
-            str(index),
-            result.session_title,
-            result.message_role,
-            result.content,
-            result.created_at.isoformat(),
-        )
-    return table
+def build_search_results_table(results: list[SearchResult]) -> Text:
+    rows = [
+        f"[{i}] {r.session_title} · {r.message_role}\n    {r.content[:80]}"
+        for i, r in enumerate(results, 1)
+    ]
+    return _text("搜索结果", rows or ["暂无匹配结果。"])
 
 
-def build_statistics_panel(stats: UserStatistics) -> Panel:
-    text = (
-        f"会话数量：{stats.session_count}\n"
-        f"消息数量：{stats.message_count}\n"
-        f"Prompt Tokens：{stats.total_prompt_tokens}\n"
-        f"Completion Tokens：{stats.total_completion_tokens}\n"
-        f"Token 总量：{stats.total_tokens}"
+def build_statistics_panel(stats: UserStatistics) -> Text:
+    return _text(
+        "统计",
+        [
+            f"会话数量：{stats.session_count}",
+            f"消息数量：{stats.message_count}",
+            f"提示词 Token：{stats.total_prompt_tokens}",
+            f"生成 Token：{stats.total_completion_tokens}",
+            f"Token 总量：{stats.total_tokens}",
+        ],
     )
-    return Panel(text, title="统计")
 
 
 def format_token_usage(turn: TokenStats | None, total: TokenStats | None = None) -> str:
     if turn is None and total is None:
-        return "本轮 token：暂无；累计 token：暂无"
-    turn_prompt = turn.total_prompt_tokens if turn is not None else 0
-    turn_completion = turn.total_completion_tokens if turn is not None else 0
-    total_prompt = total.total_prompt_tokens if total is not None else turn_prompt
-    total_completion = total.total_completion_tokens if total is not None else turn_completion
+        return "本轮 token：N/A；累计 token：N/A"
+    turn_prompt = turn.total_prompt_tokens if turn else 0
+    turn_completion = turn.total_completion_tokens if turn else 0
+    total_prompt = total.total_prompt_tokens if total else turn_prompt
+    total_completion = total.total_completion_tokens if total else turn_completion
     return (
-        f"本轮 token：prompt {turn_prompt} / completion {turn_completion}；"
-        f"累计 token：prompt {total_prompt} / completion {total_completion}"
+        f"本轮 token：提示词 {turn_prompt} / 生成 {turn_completion}；"
+        f"累计 token：提示词 {total_prompt} / 生成 {total_completion}"
     )
 
 
@@ -141,5 +118,4 @@ def format_session_label(session: Session) -> str:
 def format_preset_label(preset: Preset | None) -> str:
     if preset is None:
         return "不使用预设"
-    preset_type = "内置" if preset.is_builtin else "自定义"
-    return f"{preset.name} ({preset_type})"
+    return f"{preset.name} ({'内置' if preset.is_builtin else '自定义'})"

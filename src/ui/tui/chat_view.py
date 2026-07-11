@@ -23,9 +23,16 @@ async def render_chat_stream(
     console: Console,
     events: AsyncIterable[ChatStreamEvent],
 ) -> StreamRenderResult:
+    """渲染 LLM 流式输出。
+
+    返回完整的 StreamRenderResult，供上层做消息持久化。
+    """
     chunks: list[str] = []
     token_stats: TokenStats | None = None
     model_name: str | None = None
+
+    console.print("  [ AI ]")
+    console.print("  正在思考...", end="\r")
 
     async for event in events:
         model_name = event.model_name or model_name

@@ -36,3 +36,12 @@ Step 9 review basis: original requirements document `docs/需求说明文档.md`
 | H3 | Multimodal image/file input. | `src/models/schemas.py`, `src/interface/multimodal_protocol.py`, `docs/future_extensions.md` | `tests/test_future_interfaces.py` | Interface Reserved | Not a full upload/OCR/image-recognition implementation. |
 | H4 | Speech input/output. | `src/models/schemas.py`, `src/interface/audio_protocol.py`, `docs/future_extensions.md` | `tests/test_future_interfaces.py` | Interface Reserved | Not a full speech implementation. |
 | H5 | Tool Calling / Agent extension. | `src/models/schemas.py`, `src/interface/tool_protocol.py`, `docs/future_extensions.md` | `tests/test_future_interfaces.py` | Interface Reserved / Basic Registry Implemented | Registry only stores safe tool metadata; no dangerous default tools or execution path. |
+
+## Debug Round 01: TUI ASCII horizontal layout
+
+| Concern | Implementation evidence | Test evidence | Status |
+|---|---|---|---|
+| Horizontal ASCII page hierarchy, without vertical or box borders | `src/ui/tui/screens.py`, `src/ui/tui/widgets.py`, `src/ui/tui/chat_view.py` | `tests/test_tui_logic.py::test_ascii_screens_have_no_vertical_or_box_borders` | Tested |
+| Centralized menu-page clear semantics with ANSI disabled in tests | `src/ui/tui/router.py`, `src/ui/tui/app.py` | `tests/test_tui_logic.py::test_screen_controller_records_clear_without_ansi` | Tested |
+| Two-step model/preset selection and centralized chat-command parsing | `src/ui/tui/app.py`, `src/ui/tui/commands.py` | `tests/test_tui_logic.py` | Tested |
+| Continuous chat streaming and user-message-before-LLM persistence | `src/ui/tui/chat_view.py`, `src/ui/tui/app.py` | `tests/test_tui_logic.py`, `tests/test_integration_flow.py` | Tested |
