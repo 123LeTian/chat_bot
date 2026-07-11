@@ -203,11 +203,13 @@ class TUIApplication(UIProtocol):
         )
         await self.safe_prompt("  按 [Enter] 进入主菜单：")
 
-    async def _run_login_flow(self) -> None:
+    async def _run_login_flow(self, feedback: str | None = None) -> None:
         """登录 / 创建用户流程。"""
         self.screen.begin_screen()
+        if feedback:
+            self.console.print(build_success_panel(feedback))
         render_login_screen(self.console)
-        username = (await self.prompt_once()).strip()
+        username = (await self.prompt_once("  ▸ 请输入用户名：")).strip()
 
         if not username:
             self.console.print(build_error_panel("用户名不能为空。"))
@@ -251,7 +253,7 @@ class TUIApplication(UIProtocol):
             self.screen.begin_screen()
             render_main_menu_screen(self.console, user, len(sessions))
 
-            command = await self.prompt_once()
+            command = await self.prompt_once("  ▸ 请选择功能 (1-7, q)：")
             action = route_main_menu_command(command)
 
             if action == "unknown":
@@ -309,14 +311,16 @@ class TUIApplication(UIProtocol):
         # 4. 进入聊天
         await self._run_chat_loop(session, preset)
 
-    async def _flow_select_model(self, default_model: str) -> str | None:
+    async def _flow_select_model(
+        self, default_model: str, *, title: str | None = None
+    ) -> str | None:
         """选择模型，返回模型名或 None（返回）。"""
         models = available_models(self.config, default_model)
 
         while True:
             self.screen.begin_screen()
-            render_model_selection(self.console, models, default_model)
-            choice = (await self.prompt_once()).strip()
+            render_model_selection(self.console, models, default_model, title=title)
+            choice = (await self.prompt_once("  ▸ 输入序号选择模型，或输入 b 返回：")).strip()
 
             if choice.lower() == "b":
                 return None
@@ -335,14 +339,22 @@ class TUIApplication(UIProtocol):
 
             self.console.print(build_error_panel(f"无效选择：{choice}"))
 
-    async def _flow_select_preset(self, model_name: str) -> Preset | None | object:
+    async def _flow_select_preset(
+        self, model_name: str, *, title: str | None = None
+    ) -> Preset | None | object:
         """选择预设。返回 Preset、None（不使用预设）或 sentinel ...（返回）。"""
         presets = await self.preset_manager.list_presets(include_none=False)
 
         while True:
             self.screen.begin_screen()
-            render_preset_selection(self.console, presets, model_name)
-            choice = (await self.prompt_once()).strip()
+            render_preset_selection(
+                self.console,
+                presets,
+                model_name,
+                title=title,
+                show_selected_model=title is None,
+            )
+            choice = (await self.prompt_once("  ▸ 输入序号选择预设，或输入 b 返回：")).strip()
 
             if choice.lower() == "b":
                 return ...
@@ -453,7 +465,10 @@ class TUIApplication(UIProtocol):
             return None
 
         if name == "preset":
-            preset = await self._flow_select_preset(session.model_name)
+            preset = await self._flow_select_preset(
+                session.model_name,
+                title=f"💬 当前会话：{session.title} · 切换会话预设",
+            )
             if preset is not ...:
                 updated = await self.session_manager.update_session_preset(
                     session.id, preset.id if preset is not None else None
@@ -483,7 +498,7 @@ class TUIApplication(UIProtocol):
         self.screen.begin_screen()
         render_help_panel(self.console)
         while True:
-            value = (await self.prompt_once()).strip()
+            value = (await self.prompt_once("  ▸ 请输入命令，或输入 b 返回：")).strip()
             if value.lower() == "b":
                 break
             command = parse_chat_command(value)
@@ -508,10 +523,17 @@ class TUIApplication(UIProtocol):
         return None
 
     async def _rename_current_session(self, session: Session) -> bool:
+        self.screen.begin_screen()
         render_rename_session_prompt(self.console, session)
-        new_title = (await self.prompt_once()).strip()
+        new_title = (await self.prompt_once("  ▶ 请输入新标题：")).strip()
         if not new_title:
-            self.console.print(build_info_panel("已取消重命名。"))
+            self.screen.begin_screen()
+            render_chat_header(
+                self.console,
+                session,
+                self.user_manager.require_current_user(),
+                self._current_preset,
+            )
             return False
         updated = await self.session_manager.rename_session(session.id, new_title)
         self._current_session = updated
@@ -527,7 +549,10 @@ class TUIApplication(UIProtocol):
 
     async def _switch_model_in_chat(self, session: Session, model_name: str) -> Session | None:
         if not model_name:
-            selected = await self._flow_select_model(session.model_name)
+            selected = await self._flow_select_model(
+                session.model_name,
+                title=f"💬 当前会话：{session.title} · 切换模型",
+            )
             model_name = selected or ""
         if not model_name:
             self.console.print(build_error_panel("模型名称不能为空。"))
@@ -604,6 +629,12 @@ class TUIApplication(UIProtocol):
             visible_sessions = sessions[start : start + page_size]
 
             self.screen.begin_screen()
+            if feedback is not None:
+                if feedback.startswith("⚠️"):
+                    self.console.print(feedback)
+                else:
+                    self.console.print(build_success_panel(feedback))
+                feedback = None
             render_history_sessions(
                 self.console,
                 visible_sessions,
@@ -613,18 +644,21 @@ class TUIApplication(UIProtocol):
                 page=page + 1,
                 total_pages=total_pages,
             )
-            if feedback is not None:
-                self.console.print(build_success_panel(feedback))
-                feedback = None
             choice = (await self.prompt_once("  ▶ 请输入操作指令：")).strip()
 
             if choice.lower() == "b":
                 return
             if choice.lower() == "n":
-                page = min(page + 1, total_pages - 1)
+                if page >= total_pages - 1:
+                    feedback = "⚠️ 已经是最后一页。"
+                else:
+                    page += 1
                 continue
             if choice.lower() == "p":
-                page = max(page - 1, 0)
+                if page <= 0:
+                    feedback = "⚠️ 已经是第一页。"
+                else:
+                    page -= 1
                 continue
 
             if choice.lower() in {"l", "r", "d"}:
@@ -731,11 +765,15 @@ class TUIApplication(UIProtocol):
         results = await self.session_manager.search_messages(keyword)
         page_size = 5
         page = 0
+        feedback: str | None = None
         while True:
             total_pages = max(1, (len(results) + page_size - 1) // page_size)
             start = page * page_size
             visible_results = results[start : start + page_size]
             self.screen.begin_screen()
+            if feedback:
+                self.console.print(feedback)
+                feedback = None
             render_search_results(
                 self.console,
                 visible_results,
@@ -749,39 +787,54 @@ class TUIApplication(UIProtocol):
                 await self.safe_prompt("  ▶ 按 [Enter] 返回：")
                 return
 
-            choice = (
-                await self.prompt_once("  ▶ 输入序号加载会话，输入 n/p 翻页，或输入 b 返回：")
-            ).strip()
+            choice = (await self.prompt_once("  ▶ 请输入操作指令：")).strip()
             if choice.lower() == "b":
                 return
             if choice.lower() == "n":
-                page = min(page + 1, total_pages - 1)
+                if page >= total_pages - 1:
+                    feedback = "⚠️ 已经是最后一页。"
+                else:
+                    page += 1
                 continue
             if choice.lower() == "p":
-                page = max(page - 1, 0)
+                if page <= 0:
+                    feedback = "⚠️ 已经是第一页。"
+                else:
+                    page -= 1
                 continue
-            if choice.isdigit():
-                index = int(choice) - 1
+            if choice.lower() == "l":
+                raw = (await self.prompt_once("  ▶ 请输入要加载的会话序号：")).strip()
+                index = int(raw) - 1 if raw.isdigit() else -1
                 if 0 <= index < len(results):
                     result = results[index]
                     session = await self.session_manager.get_session(result.session_id)
                     preset = await self.preset_manager.resolve_preset(session.preset_id)
                     await self._run_chat_loop(session, preset)
                     return
+                feedback = "❌ 错误：请输入搜索结果中的有效会话序号。"
+                continue
+            if choice.isdigit():
+                feedback = "⚠️ 请先输入 l，再选择要加载的会话序号。"
+                continue
+            feedback = f"❌ 错误：无效操作：{choice}"
 
     # ── 模型配置 ─────────────────────────────────────────────
 
     async def _flow_model_config(self) -> None:
         """Persisted custom-model CRUD and per-user default management."""
         user = self.user_manager.require_current_user()
+        feedback: str | None = None
         while True:
             models = await self.model_manager.list_models()
             user.default_model = await self.model_manager.get_user_default(
                 user.id, user.default_model
             )
             self.screen.begin_screen()
+            if feedback:
+                self.console.print(build_success_panel(feedback))
+                feedback = None
             render_model_config(self.console, user, "", models)
-            choice = (await self.prompt_once()).strip()
+            choice = (await self.prompt_once("  ▸ 请选择功能：")).strip()
             if choice == "b":
                 return
             try:
@@ -798,7 +851,7 @@ class TUIApplication(UIProtocol):
                         api_key_env_name=env_name,
                         description=description,
                     )
-                    self.console.print(build_success_panel("自定义模型已保存。"))
+                    feedback = "自定义模型已保存"
                     continue
                 if choice in {"v", "e", "d", "s", "t"}:
                     raw = (await self.prompt_once("  ▸ 请输入模型序号：")).strip()
@@ -807,14 +860,19 @@ class TUIApplication(UIProtocol):
                         raise ValueError("模型序号无效")
                     if choice == "v":
                         model_type = "内置" if selected.is_builtin else "自定义"
+                        self.screen.begin_screen()
                         self.console.print(
                             "\n".join(
                                 [
+                                    "=" * 72,
+                                    f"  当前查看模型：{selected.display_name}",
+                                    "-" * 72,
                                     f"名称：{selected.display_name}",
                                     f"模型：{selected.model_name}",
                                     f"API Base URL：{selected.api_base_url or '—'}",
                                     f"密钥环境变量：{selected.api_key_env_name or '—'}",
                                     f"类型：{model_type}",
+                                    "-" * 72,
                                 ]
                             )
                         )
@@ -822,34 +880,49 @@ class TUIApplication(UIProtocol):
                     elif choice == "s":
                         await self.model_manager.set_user_default(user.id, selected.model_name)
                         user.default_model = selected.model_name
-                        self.console.print(
-                            build_success_panel(f"默认模型已更新为：{selected.model_name}")
-                        )
+                        feedback = f"默认模型已更新为：{selected.model_name}"
                     elif choice == "t":
                         ok = await self.model_manager.test_connection(selected.id)
-                        self.console.print(
-                            build_success_panel("模型连接测试成功。")
-                            if ok
-                            else build_error_panel("模型连接测试失败。")
-                        )
+                        if ok:
+                            feedback = "模型连接测试成功"
+                        else:
+                            self.console.print(build_error_panel("模型连接测试失败。"))
                     elif choice == "d":
                         confirm = (await self.prompt_once("  ▸ 输入大写 DELETE 确认：")).strip()
                         if confirm == "DELETE":
                             await self.model_manager.delete_model(selected.id)
                             self.console.print(build_success_panel("自定义模型已删除。"))
                     else:
+                        if selected.is_builtin:
+                            raise ValueError("系统内置模型为只读")
                         display = (
                             await self.prompt_once(f"  ▸ 显示名称 [{selected.display_name}]：")
                         ).strip()
                         description = (
                             await self.prompt_once(f"  ▸ 描述 [{selected.description}]：")
                         ).strip()
+                        model_name = (
+                            await self.prompt_once(f"  ▸ 模型名称 [{selected.model_name}]：")
+                        ).strip()
+                        api_base_url = (
+                            await self.prompt_once(f"  ▸ API Base URL [{selected.api_base_url}]：")
+                        ).strip()
+                        env_name = (
+                            await self.prompt_once(
+                                "  ▸ 密钥环境变量名（Enter 保留，输入 CLEAR 清除）："
+                            )
+                        ).strip()
                         await self.model_manager.update_model(
                             selected.id,
                             display_name=display or selected.display_name,
+                            model_name=model_name or selected.model_name,
+                            api_base_url=api_base_url or selected.api_base_url,
+                            api_key_env_name=(
+                                "" if env_name == "CLEAR" else env_name or selected.api_key_env_name
+                            ),
                             description=description or selected.description,
                         )
-                        self.console.print(build_success_panel("自定义模型已更新。"))
+                        feedback = "自定义模型已更新"
                     continue
                 self.console.print(build_error_panel("无效选项。"))
             except ValueError as exc:
@@ -970,22 +1043,33 @@ class TUIApplication(UIProtocol):
 
     async def _flow_user_management(self) -> None:
         """用户管理流程。"""
+        feedback: str | None = None
         while True:
             user = self.user_manager.require_current_user()
             sessions = await self.session_manager.list_sessions()
 
             self.screen.begin_screen()
+            if feedback:
+                self.console.print(build_success_panel(feedback))
+                feedback = None
             render_user_management(self.console, user, len(sessions))
-            choice = route_user_menu_command(await self.prompt_once())
+            choice = route_user_menu_command(await self.prompt_once("  ▸ 请选择功能 (1-3, b)："))
 
             if choice == "back":
                 return
             if choice == "choose":
                 await self._switch_user_flow()
             elif choice == "create":
-                await self.create_user_flow()
+                created = await self._create_user_without_switch_flow()
+                if created:
+                    feedback = f"已创建用户：{created.username}"
             elif choice == "delete":
-                await self._delete_current_user_flow()
+                deleted, was_current = await self._delete_user_selection_flow()
+                if deleted and was_current:
+                    await self._run_login_flow(f"{deleted.username}用户已删除。")
+                    return
+                if deleted:
+                    feedback = f"{deleted.username}用户已删除。"
             else:
                 self.console.print(build_error_panel("无效选项。"))
 
@@ -995,8 +1079,9 @@ class TUIApplication(UIProtocol):
             self.console.print(build_info_panel("没有其他用户。"))
             return
 
+        self.screen.begin_screen()
         render_user_switch(self.console, users)
-        choice = (await self.prompt_once()).strip()
+        choice = (await self.prompt_once("  ▸ 输入序号切换，或输入 b 返回：")).strip()
 
         if choice.lower() == "b":
             return
@@ -1009,6 +1094,45 @@ class TUIApplication(UIProtocol):
         selected = await self.user_manager.switch_user(user.username)
         self.sync_current_user(selected)
         self.console.print(build_success_panel(f"已切换到用户：{selected.username}"))
+
+    async def _create_user_without_switch_flow(self) -> User | None:
+        self.screen.begin_screen()
+        self.console.print("=" * 72)
+        self.console.print("  👤 创建新用户")
+        self.console.print("-" * 72)
+        username = (await self.prompt_once("  ▶ 请输入用户名：")).strip()
+        if not username:
+            self.console.print(build_error_panel("用户名不能为空。"))
+            return None
+        return await self.user_manager.create_user(username, switch=False)
+
+    async def _delete_user_selection_flow(self) -> tuple[User | None, bool]:
+        users = await self.user_manager.list_users()
+        self.screen.begin_screen()
+        self.console.print("=" * 72)
+        self.console.print("  🗑️ 删除用户")
+        self.console.print("-" * 72)
+        for index, user in enumerate(users, 1):
+            self.console.print(f"  [{index}] {user.username}")
+        raw = (await self.prompt_once("  ▶ 请输入要删除的用户序号，或输入 b 返回：")).strip()
+        if raw.lower() == "b":
+            return None, False
+        selected = select_by_index_or_id(users, raw, id_attr="username")
+        if selected is None:
+            self.console.print(build_error_panel("没有找到对应用户。"))
+            return None, False
+        self.console.print("  ⚠️ 此操作将永久删除该用户及其全部数据，且无法恢复。")
+        expected = f"DELETE {selected.username.upper()}"
+        confirm = (await self.prompt_once(f"  ▶ 输入 {expected} 确认：")).strip()
+        if confirm != expected:
+            self.console.print(build_info_panel("已取消删除。"))
+            return None, False
+        current = self.user_manager.current_user
+        was_current = current is not None and current.id == selected.id
+        await self.user_manager.delete_user(selected.id, confirm=True)
+        if was_current:
+            self.sync_current_user(None)
+        return selected, was_current
 
     async def _delete_current_user_flow(self) -> None:
         user = self.user_manager.require_current_user()
@@ -1210,10 +1334,10 @@ class TUIApplication(UIProtocol):
             presets = list(await self.preset_manager.list_presets(include_none=False))
             user = self.user_manager.require_current_user()
             self.screen.begin_screen()
-            render_preset_management(self.console, user, presets)
             if feedback:
                 self.console.print(build_success_panel(feedback))
                 feedback = None
+            render_preset_management(self.console, user, presets)
             action = (await self.prompt_once("  ▶ 请输入操作指令：")).strip().lower()
             if action == "b":
                 return
@@ -1224,10 +1348,10 @@ class TUIApplication(UIProtocol):
                     feedback = "自定义预设已创建。"
             elif action == "e":
                 if await self.edit_preset_flow(presets):
-                    feedback = "自定义预设已更新。"
+                    feedback = "自定义预设已更新"
             elif action == "d":
                 if await self.delete_preset_flow(presets):
-                    feedback = "已删除预设；已有会话已安全切换为无预设。"
+                    feedback = "已删除预设；已有会话已安全切换为无预设"
             else:
                 self.console.print(build_error_panel("无效操作，请输入 c/a/e/d/b。"))
 
@@ -1247,9 +1371,9 @@ class TUIApplication(UIProtocol):
         while True:
             self.screen.begin_screen()
             render_preset_form(self.console, "➕ 新增自定义预设")
-            entered = (await self.prompt_once(f"  ▶ 名称 [{name}]：")).strip()
+            entered = (await self.prompt_once("  ▶ 名称：")).strip()
             name = entered or name
-            entered = (await self.prompt_once(f"  ▶ 描述 [{description}]：")).strip()
+            entered = (await self.prompt_once("  ▶ 描述：")).strip()
             description = entered or description
             entered = (
                 await self.prompt_once(
@@ -1402,7 +1526,13 @@ def available_models(config: Mapping[str, Any], default_model: str) -> list[str]
     llm_config = config.get("llm", {}) if isinstance(config, Mapping) else {}
     models = llm_config.get("models", []) if isinstance(llm_config, Mapping) else []
     names = [item.get("name") for item in models if isinstance(item, Mapping)]
-    clean_names = [name for name in names if isinstance(name, str) and name]
+    clean_names = [
+        name
+        for name in names
+        if isinstance(name, str) and name and name != "default-openai-compatible"
+    ]
+    if default_model == "default-openai-compatible":
+        default_model = "mock-chat"
     if default_model not in clean_names:
         clean_names.insert(0, default_model)
     return clean_names or [default_model]

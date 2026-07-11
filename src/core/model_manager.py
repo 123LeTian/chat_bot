@@ -76,7 +76,9 @@ class ModelManager:
 
     async def get_user_default(self, user_id: str, fallback: str = "mock-chat") -> str:
         saved = await self.storage.get_user_config(user_id, "default_model")
-        return saved.value if saved and saved.value else fallback
+        value = saved.value if saved and saved.value else fallback
+        available = {item.model_name for item in await self.list_models()}
+        return value if value in available else "mock-chat"
 
     async def test_connection(
         self,
@@ -97,6 +99,8 @@ class ModelManager:
             if not isinstance(item, Mapping) or not item.get("name"):
                 continue
             name = str(item["name"])
+            if name == "default-openai-compatible":
+                continue
             result.append(
                 ModelDefinition(
                     id=f"builtin:{name}",

@@ -119,19 +119,33 @@ def render_main_menu_screen(console: Console, user: User, session_count: int) ->
     )
 
 
-def render_model_selection(console: Console, models: list[str], default_model: str) -> None:
+def render_model_selection(
+    console: Console, models: list[str], default_model: str, *, title: str | None = None
+) -> None:
     rows = [
         f"[{i}] {name}{'  - 默认' if name == default_model else ''}"
         for i, name in enumerate(models, 1)
     ]
-    console.print(_block("🤖 新建聊天 · 1/2 选择模型", rows, "▸ 输入序号选择模型，或输入 b 返回："))
+    console.print(
+        _block(title or "🤖 新建聊天 · 1/2 选择模型", rows, "▸ 输入序号选择模型，或输入 b 返回：")
+    )
 
 
-def render_preset_selection(console: Console, presets: list[Preset], model_name: str) -> None:
-    rows = [f"已选模型：{model_name}", "", "[0] 不使用预设  - 直接开始普通对话"]
+def render_preset_selection(
+    console: Console,
+    presets: list[Preset],
+    model_name: str,
+    *,
+    title: str | None = None,
+    show_selected_model: bool = True,
+) -> None:
+    rows = [f"已选模型：{model_name}", ""] if show_selected_model else []
+    rows.append("[0] 不使用预设  - 直接开始普通对话")
     rows.extend(f"[{i}] {p.name}  - {p.description}" for i, p in enumerate(presets, 1))
     console.print(
-        _block("🎭 新建聊天 · 2/2 选择会话预设", rows, "▸ 输入序号选择预设，或输入 b 返回：")
+        _block(
+            title or "🎭 新建聊天 · 2/2 选择会话预设", rows, "▸ 输入序号选择预设，或输入 b 返回："
+        )
     )
 
 
@@ -205,12 +219,17 @@ def render_history_sessions(
                 "",
             ]
         )
+    navigation = []
+    if page > 1:
+        navigation.append("[p] 上一页")
+    if page < total_pages:
+        navigation.append("[n] 下一页")
+    page_line = f"第 {page}/{total_pages} 页" + ("  " + "  ".join(navigation) if navigation else "")
     console.print(
         _block(
             f"🕘 历史会话（当前用户：{user.username}）",
             rows or ["暂无数据。"],
-            f"第 {page}/{total_pages} 页  [n] 下一页  [p] 上一页\n"
-            "  [l] 加载对话  [r] 重命名  [d] 删除  [b] 返回主菜单",
+            f"{page_line}\n  [l] 加载对话  [r] 重命名  [d] 删除  [b] 返回主菜单",
         )
     )
 
@@ -246,11 +265,19 @@ def render_search_results(
     if keyword:
         lines.extend([f'  关键词："{keyword}"', MINOR])
     lines.extend(f"  {line}" if line else "" for line in (rows or ["暂无匹配结果。"]))
+    navigation = []
+    if page > 1:
+        navigation.append("[p] 上一页")
+    if page < total_pages:
+        navigation.append("[n] 下一页")
+    page_line = f"  第 {page}/{total_pages} 页" + (
+        "  " + "  ".join(navigation) if navigation else ""
+    )
     lines.extend(
         [
             MINOR,
-            f"  第 {page}/{total_pages} 页  [n] 下一页  [p] 上一页",
-            "  [序号] 加载会话  [b] 返回主菜单",
+            page_line,
+            "  [l] 加载会话  [b] 返回主菜单",
         ]
     )
     console.print(Text("\n".join(lines)))
@@ -282,6 +309,7 @@ def render_model_config(
                     [row(i, model) for i, model in enumerate(custom, len(builtins) + 1)]
                     or ["暂无自定义模型。"]
                 ),
+                "",
                 "[v] 查看模型  [a] 新增  [e] 编辑  [d] 删除",
                 "[s] 设为默认模型  [t] 测试模型连接",
                 "[b] 返回",
@@ -328,7 +356,13 @@ def render_preset_management(console: Console, user: User, presets: list[Preset]
             "[b] 返回主菜单",
         ]
     )
-    console.print(_block(f"🎭 会话预设管理（当前用户：{user.username}）", rows))
+    console.print(
+        _block(
+            f"🎭 会话预设管理（当前用户：{user.username}）",
+            rows,
+            "▶ 请输入操作指令：",
+        )
+    )
 
 
 def render_preset_form(console: Console, title: str) -> None:
@@ -390,7 +424,7 @@ def render_user_management(console: Console, user: User, session_count: int) -> 
                 "",
                 "[1] 切换用户",
                 "[2] 创建新用户",
-                "[3] 删除当前用户",
+                "[3] 删除用户",
                 "[b] 返回",
             ],
             "▸ 请选择功能 (1-3, b)：",
@@ -404,7 +438,7 @@ def render_user_switch(console: Console, users: list[User]) -> None:
 
 
 def render_rename_session_prompt(console: Console, session: Session) -> None:
-    console.print(_block("✏️ 重命名会话", [f"当前标题: {session.title}"]))
+    console.print(_block("✏️ 重命名会话", [f"当前标题: {session.title}"], "▶ 请输入新标题："))
 
 
 def render_delete_session_confirm(

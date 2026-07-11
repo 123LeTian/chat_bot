@@ -6,6 +6,8 @@ from collections.abc import AsyncIterable
 from dataclasses import dataclass
 
 from rich.console import Console
+from rich.live import Live
+from rich.text import Text
 
 from src.core.chat_engine import ChatStreamEvent
 from src.models.schemas import TokenStats
@@ -30,17 +32,32 @@ async def render_chat_stream(
     token_stats: TokenStats | None = None
     model_name: str | None = None
 
-    console.print("  [ AI ]")
-    async for event in events:
-        model_name = event.model_name or model_name
-        if event.type == "chunk":
-            chunks.append(event.content)
-            console.print(event.content, end="", highlight=False)
-        elif event.type == "done":
-            token_stats = event.token_stats
-            if not chunks:
+    waiting = Live(
+        Text("  [ AI ]\n  thinking..."), console=console, transient=True, refresh_per_second=10
+    )
+    waiting.start()
+    started_reply = False
+    try:
+        async for event in events:
+            model_name = event.model_name or model_name
+            if event.type == "chunk":
+                if not started_reply:
+                    waiting.stop()
+                    console.print("  [ AI ]")
+                    started_reply = True
                 chunks.append(event.content)
                 console.print(event.content, end="", highlight=False)
+            elif event.type == "done":
+                token_stats = event.token_stats
+                if not started_reply:
+                    waiting.stop()
+                    console.print("  [ AI ]")
+                    started_reply = True
+                if not chunks:
+                    chunks.append(event.content)
+                    console.print(event.content, end="", highlight=False)
+    finally:
+        waiting.stop()
 
     console.print()
     return StreamRenderResult(

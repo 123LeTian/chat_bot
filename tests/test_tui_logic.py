@@ -186,6 +186,60 @@ async def test_render_chat_stream_consumes_chat_stream_event_protocol() -> None:
     assert "本轮 token" not in console.export_text()
 
 
+async def test_chat_stream_shows_waiting_then_replaces_it_for_done_only(monkeypatch) -> None:
+    lifecycle: list[str] = []
+
+    class FakeLive:
+        def __init__(self, renderable, **kwargs) -> None:
+            del kwargs
+            assert "thinking..." in renderable.plain
+
+        def start(self) -> None:
+            lifecycle.append("start")
+
+        def stop(self) -> None:
+            lifecycle.append("stop")
+
+    monkeypatch.setattr("src.ui.tui.chat_view.Live", FakeLive)
+
+    async def events() -> AsyncIterator[ChatStreamEvent]:
+        assert lifecycle == ["start"]
+        yield ChatStreamEvent(type="done", content="完整回复", model_name="mock-chat")
+
+    console = Console(record=True, width=80)
+    result = await render_chat_stream(console, events())
+    output = console.export_text()
+    assert result.content == "完整回复"
+    assert output.count("[ AI ]") == 1
+    assert output.rstrip().endswith("完整回复")
+    assert lifecycle[0] == "start" and lifecycle.count("stop") >= 1
+
+
+async def test_chat_stream_stops_waiting_when_source_raises(monkeypatch) -> None:
+    lifecycle: list[str] = []
+
+    class FakeLive:
+        def __init__(self, *args, **kwargs) -> None:
+            del args, kwargs
+
+        def start(self) -> None:
+            lifecycle.append("start")
+
+        def stop(self) -> None:
+            lifecycle.append("stop")
+
+    monkeypatch.setattr("src.ui.tui.chat_view.Live", FakeLive)
+
+    async def events() -> AsyncIterator[ChatStreamEvent]:
+        raise RuntimeError("offline")
+        yield  # pragma: no cover
+
+    console = Console(record=True, width=80)
+    with pytest.raises(RuntimeError, match="offline"):
+        await render_chat_stream(console, events())
+    assert lifecycle == ["start", "stop"]
+
+
 async def test_menu_route_does_not_block_event_loop(app: TUIApplication) -> None:
     action = await asyncio.wait_for(app.handle_main_menu("?"), timeout=1)
 
@@ -590,9 +644,122 @@ async def test_search_flow_clears_again_before_results_and_owns_inline_prompts(
     assert screen.begin_count == 2
     assert prompt.messages == [
         "  ▶ 请输入关键词，或输入 b 返回：",
-        "  ▶ 输入序号加载会话，输入 n/p 翻页，或输入 b 返回：",
+        "  ▶ 请输入操作指令：",
     ]
     assert '关键词："needle"' in app.console.export_text()
+
+
+def test_selection_titles_are_explicit_per_context() -> None:
+    from src.ui.tui.screens import render_model_selection, render_preset_selection
+
+    console = Console(record=True, width=100)
+    preset = Preset(name="助手", system_prompt="help", is_builtin=True)
+    render_model_selection(
+        console,
+        ["mock-chat"],
+        "mock-chat",
+        title="💬 当前会话：未命名会话 · 切换模型",
+    )
+    render_preset_selection(
+        console,
+        [preset],
+        "mock-chat",
+        title="💬 当前会话：未命名会话 · 切换会话预设",
+        show_selected_model=False,
+    )
+    output = console.export_text()
+    assert "💬 当前会话：未命名会话 · 切换模型" in output
+    assert "💬 当前会话：未命名会话 · 切换会话预设" in output
+    assert "新建聊天" not in output
+
+
+def test_history_and_search_pagination_commands_follow_boundaries() -> None:
+    from datetime import datetime, timezone
+
+    from src.core.session_manager import SearchResult
+    from src.ui.tui.screens import render_history_sessions, render_search_results
+
+    user = User(username="pager")
+    session = Session(user_id=user.id, title="one", model_name="mock-chat")
+    result = SearchResult(
+        content="hit",
+        session_id=session.id,
+        session_title=session.title,
+        message_role="human",
+        created_at=datetime.now(timezone.utc),
+    )
+    first = Console(record=True, width=100)
+    render_history_sessions(first, [session], user, page=1, total_pages=3)
+    assert "[n] 下一页" in first.export_text()
+    assert "[p] 上一页" not in first.export_text()
+    middle = Console(record=True, width=100)
+    render_search_results(middle, [result], page=2, total_pages=3)
+    middle_output = middle.export_text()
+    assert "[p] 上一页" in middle_output and "[n] 下一页" in middle_output
+    assert "[l] 加载会话" in middle_output
+    last = Console(record=True, width=100)
+    render_search_results(last, [result], page=3, total_pages=3)
+    assert "[p] 上一页" in last.export_text()
+    assert "[n] 下一页" not in last.export_text()
+
+
+async def test_user_management_create_does_not_switch(app, backend) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["Tyw"])
+            self.messages: list[str] = []
+
+        async def ask(self, message: str, *, multiline: bool = False) -> str:
+            del multiline
+            self.messages.append(message)
+            return next(self.answers)
+
+    original = await backend.create_user(User(username="original"))
+    app.sync_current_user(original)
+    prompt = QueuePrompt()
+    app.prompt = prompt
+    created = await app._create_user_without_switch_flow()
+    assert created is not None and created.username == "Tyw"
+    assert app.user_manager.current_user == original
+    assert prompt.messages == ["  ▶ 请输入用户名："]
+
+
+async def test_delete_non_current_user_preserves_context(app, backend) -> None:
+    class QueuePrompt:
+        answers = iter(["2", "DELETE BOB"])
+
+        async def ask(self, message: str, *, multiline: bool = False) -> str:
+            del message, multiline
+            return next(self.answers)
+
+    alice = await backend.create_user(User(username="alice-owner"))
+    bob = await backend.create_user(User(username="bob"))
+    app.sync_current_user(alice)
+    app.prompt = QueuePrompt()
+    deleted, was_current = await app._delete_user_selection_flow()
+    assert deleted == bob and was_current is False
+    assert app.user_manager.current_user == alice
+    assert await backend.get_user_by_id(bob.id) is None
+
+
+def test_model_and_preset_management_layout_boundaries() -> None:
+    from src.models.schemas import ModelDefinition
+    from src.ui.tui.screens import render_model_config, render_preset_management
+
+    user = User(username="layout")
+    console = Console(record=True, width=100)
+    render_model_config(
+        console,
+        user,
+        "",
+        [ModelDefinition(display_name="mock-chat", model_name="mock-chat", is_builtin=True)],
+    )
+    model_output = console.export_text()
+    assert "暂无自定义模型。\n\n  [v] 查看模型" in model_output
+    preset_console = Console(record=True, width=100)
+    render_preset_management(preset_console, user, [])
+    preset_output = preset_console.export_text()
+    assert "[b] 返回主菜单\n" + "-" * 72 + "\n  ▶ 请输入操作指令：" in preset_output
 
 
 async def test_history_first_page_is_bounded_so_header_remains_visible(

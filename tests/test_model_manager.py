@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from src.core.model_manager import ModelManager
-from src.models.schemas import User
+from src.models.schemas import User, UserConfig
 from src.storage.file_backend import FileBackend
 
 
@@ -41,3 +41,26 @@ async def test_builtin_model_is_read_only(tmp_path) -> None:
     manager = ModelManager(storage, {})
     with pytest.raises(ValueError, match="只读"):
         await manager.delete_model("builtin:mock-chat")
+
+
+@pytest.mark.asyncio
+async def test_legacy_placeholder_is_removed_and_default_falls_back(tmp_path) -> None:
+    storage = FileBackend(base_path=tmp_path / "store")
+    await storage.initialize()
+    user = await storage.create_user(User(username="legacy"))
+    manager = ModelManager(
+        storage,
+        {
+            "llm": {
+                "models": [
+                    {"name": "mock-chat"},
+                    {"name": "default-openai-compatible"},
+                ]
+            }
+        },
+    )
+    await storage.set_user_config(
+        UserConfig(user_id=user.id, key="default_model", value="default-openai-compatible")
+    )
+    assert [model.model_name for model in await manager.list_models()] == ["mock-chat"]
+    assert await manager.get_user_default(user.id) == "mock-chat"

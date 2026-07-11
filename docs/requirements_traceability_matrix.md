@@ -67,3 +67,15 @@ Step 9 review basis: original requirements document `docs/需求说明文档.md`
 | Help/menu propagation | `_run_help_page` returns nested command result | TUI regression suite |
 | Startup display minimum | injectable monotonic clock/sleeper | TUI logic regression suite |
 | Unified exit screen | `render_exit_screen`, `TUIApplication.start` | renderer/TUI regression suite |
+
+## Debug Round 04：第三次人工测试交互修复
+
+| 分组 | 实现证据 | 测试证据 | 状态 |
+|---|---|---|---|
+| A1-A4 聊天等待、上下文标题、重命名独立页 | `src/ui/tui/chat_view.py`, `src/ui/tui/app.py`, `src/ui/tui/screens.py` | `tests/test_tui_logic.py` 的流生命周期、显式标题和页面清屏测试 | Tested |
+| B 历史分页边界 | `render_history_sessions`, `_flow_history_sessions` | 首/中/末页命令与越界反馈测试 | Tested |
+| C1-C2 搜索分页与两阶段加载 | `render_search_results`, `_flow_search_messages` | 搜索同行 prompt、动态页脚和 `l` 二阶段测试 | Tested |
+| D1-D3 用户子页面、创建不切换、任意删除 | `_switch_user_flow`, `_create_user_without_switch_flow`, `_delete_user_selection_flow` | TUI 用户上下文测试、`tests/test_user_manager.py` | Tested |
+| E1-E6 模型布局、目录、详情、反馈、全字段编辑 | `src/core/model_manager.py`, `_flow_model_config`, `render_model_config` | `tests/test_model_manager.py`, `tests/test_tui_logic.py` | Tested |
+| F1-F3 预设分界线、表单提示、CRUD 反馈 | `manage_presets`, preset flows, `render_preset_management` | 预设持久化和输出顺序测试 | Tested |
+| G 跨页面一致性 | `ScreenController.begin_screen`, 一次性 feedback、`prompt_once`、动态分页 helper 语义 | 清屏计数、输出顺序、同行 prompt 与状态变化断言 | Tested |
