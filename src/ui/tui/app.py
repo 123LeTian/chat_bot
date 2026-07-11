@@ -95,6 +95,7 @@ class AsyncPrompt:
                 prompt,
                 multiline=multiline,
                 key_bindings=self.multiline_bindings if multiline else None,
+                is_password=False,
             )
 
     async def ask_secret(self, prompt: str) -> str:

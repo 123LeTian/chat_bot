@@ -1246,3 +1246,28 @@ async def test_model_connection_failure_is_red_error_not_green_success(
     assert output.count("错误：无法连接该模型") == 1
     assert "✅ 模型连接测试失败" not in output
     assert [level.value for level in rendered_levels] == ["error"]
+
+
+async def test_normal_prompt_explicitly_disables_password_mode_after_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import nullcontext
+
+    calls = []
+
+    class RecordingSession:
+        async def prompt_async(self, message: str, **kwargs) -> str:
+            calls.append((message, kwargs))
+            return "value"
+
+    prompt = AsyncPrompt()
+    prompt.session = RecordingSession()
+    monkeypatch.setattr("src.ui.tui.app.patch_stdout", nullcontext)
+
+    await prompt.ask_secret("API Key：")
+    await prompt.ask("描述：")
+    await prompt.ask("覆盖确认：")
+
+    assert calls[0][1]["is_password"] is True
+    assert calls[1][1]["is_password"] is False
+    assert calls[2][1]["is_password"] is False
