@@ -185,7 +185,8 @@ class ModelManager:
         matched = [
             i for i, line in enumerate(lines) if re.match(rf"^\s*{re.escape(env_name)}\s*=", line)
         ]
-        if matched and not overwrite:
+        existing_secret = self._read_dotenv_value(env_name)
+        if matched and existing_secret and not overwrite:
             raise ValueError("该 API Key 环境变量已存在，需要明确确认覆盖")
         values = {env_name: secret, **(extra_values or {})}
         for name, value in values.items():

@@ -201,3 +201,38 @@ async def test_connection_probe_exceptions_are_controlled(tmp_path) -> None:
         raise TimeoutError("fake secret must stay internal")
 
     assert await manager.test_connection("builtin:mock-chat", probe=broken_probe) is False
+
+
+@pytest.mark.asyncio
+async def test_global_api_key_placeholder_is_filled_with_model_metadata(tmp_path) -> None:
+    storage = FileBackend(base_path=tmp_path / "store")
+    await storage.initialize()
+    template = tmp_path / ".env.example"
+    template.write_text(
+        "API_BASE_URL=\nAPI_KEY=\nMODEL_NAME=\nMOCK_MODE=true\n",
+        encoding="utf-8",
+    )
+    dotenv = tmp_path / ".env"
+    manager = ModelManager(
+        storage,
+        {
+            "models_path": str(tmp_path / "models.json"),
+            "dotenv_path": str(dotenv),
+            "dotenv_template_path": str(template),
+        },
+    )
+
+    created = await manager.save_model_with_secret(
+        secret="fake-global-key",
+        display_name="deepseek-v4-pro",
+        model_name="deepseek-v4-pro",
+        api_base_url="https://api.deepseek.com/v1",
+        api_key_env_name="API_KEY",
+        description="",
+    )
+
+    content = dotenv.read_text(encoding="utf-8")
+    assert "API_KEY=fake-global-key" in content
+    assert "API_BASE_URL=https://api.deepseek.com/v1" in content
+    assert "MODEL_NAME=deepseek-v4-pro" in content
+    assert created.api_key_env_name == "API_KEY"

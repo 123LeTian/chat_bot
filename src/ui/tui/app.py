@@ -881,11 +881,7 @@ class TUIApplication(UIProtocol):
                     display_name = (await self.prompt_once("  ▸ 显示名称：")).strip()
                     model_name = (await self.prompt_once("  ▸ 模型名称：")).strip()
                     api_base_url = (await self.prompt_once("  ▸ API Base URL（必填）：")).strip()
-                    env_name = (
-                        await self.prompt_once(
-                            "  ▸ API Key 环境变量名（必填，如 DEEPSEEK_API_KEY）："
-                        )
-                    ).strip()
+                    env_name = "API_KEY"
                     self.model_manager._validate_custom_fields(
                         {
                             "display_name": display_name,
@@ -986,15 +982,12 @@ class TUIApplication(UIProtocol):
                         api_base_url = (
                             await self.prompt_once(f"  ▸ API Base URL [{selected.api_base_url}]：")
                         ).strip()
-                        env_name = (
-                            await self.prompt_once("  ▸ 密钥环境变量名（Enter 保留）：")
-                        ).strip()
                         await self.model_manager.update_model(
                             selected.id,
                             display_name=display or selected.display_name,
                             model_name=model_name or selected.model_name,
                             api_base_url=api_base_url or selected.api_base_url,
-                            api_key_env_name=env_name or selected.api_key_env_name,
+                            api_key_env_name="API_KEY",
                             description=description or selected.description,
                         )
                         feedback = "自定义模型已更新"

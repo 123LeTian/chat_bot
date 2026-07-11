@@ -1271,3 +1271,47 @@ async def test_normal_prompt_explicitly_disables_password_mode_after_secret(
     assert calls[0][1]["is_password"] is True
     assert calls[1][1]["is_password"] is False
     assert calls[2][1]["is_password"] is False
+
+
+async def test_new_model_form_uses_global_api_key_without_env_name_prompt(
+    app: TUIApplication, backend: SQLiteBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(
+                [
+                    "a",
+                    "deepseek-v4-pro",
+                    "deepseek-v4-pro",
+                    "https://api.deepseek.com/v1",
+                    "fake-key",
+                    "",
+                    "b",
+                ]
+            )
+            self.messages = []
+
+        async def ask(self, message: str, *, multiline: bool = False) -> str:
+            del multiline
+            self.messages.append(message)
+            return next(self.answers)
+
+    saved = []
+
+    async def record_save(**fields):
+        saved.append(fields)
+        return None
+
+    user = await backend.create_user(User(username="global-api-key-user"))
+    app.sync_current_user(user)
+    prompt = QueuePrompt()
+    app.prompt = prompt
+    monkeypatch.setattr(app.model_manager, "save_model_with_secret", record_save)
+
+    await app._flow_model_config()
+
+    assert len(saved) == 1
+    assert saved[0]["api_key_env_name"] == "API_KEY"
+    assert saved[0]["api_base_url"] == "https://api.deepseek.com/v1"
+    assert saved[0]["model_name"] == "deepseek-v4-pro"
+    assert all("环境变量名" not in message for message in prompt.messages)
