@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 import pytest
 
 from src.core.chat_engine import (
@@ -103,10 +105,27 @@ async def test_custom_model_validation_and_atomic_dotenv_update(tmp_path) -> Non
     created = await manager.save_model_with_secret(secret="fake-secret", **common)
     content = dotenv_path.read_text(encoding="utf-8")
     assert "# keep this" in content and "OTHER=value" in content
+    assert "API_BASE_URL=https://provider.invalid/v1" in content
+    assert "MODEL_NAME=provider-chat" in content
+    assert "API_KEY=" in content
+    assert "API_KEY=fake-secret" not in content
+    assert os.environ["API_BASE_URL"] == "https://provider.invalid/v1"
+    assert os.environ["MODEL_NAME"] == "provider-chat"
     assert "fake-secret" not in models_path.read_text(encoding="utf-8")
     assert created.api_key_env_name == "PROVIDER_TEST_KEY"
     with pytest.raises(ValueError, match="明确确认覆盖"):
         manager.update_dotenv("PROVIDER_TEST_KEY", "replacement")
+
+    updated = await manager.save_model_with_secret(
+        secret="replacement",
+        overwrite=True,
+        **(common | {"api_base_url": "https://provider.invalid/v2"}),
+    )
+    assert updated.id == created.id
+    updated_content = dotenv_path.read_text(encoding="utf-8")
+    assert "PROVIDER_TEST_KEY=replacement" in updated_content
+    assert "API_BASE_URL=https://provider.invalid/v2" in updated_content
+    assert "MODEL_NAME=provider-chat" in updated_content
 
 
 def test_model_client_factory_builds_custom_client_and_never_falls_back(
@@ -167,6 +186,8 @@ async def test_dotenv_is_created_from_template_and_custom_key_is_added(tmp_path)
     content = dotenv.read_text(encoding="utf-8")
     assert content.startswith("# template\nAPI_KEY=\nMOCK_MODE=true\n")
     assert "DEEPSEEK_API_KEY=fake-only" in content
+    assert "API_BASE_URL=https://provider.invalid/v1" in content
+    assert "MODEL_NAME=provider-chat" in content
     assert "fake-only" not in (tmp_path / "models.json").read_text(encoding="utf-8")
 
 

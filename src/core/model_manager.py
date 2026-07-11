@@ -129,15 +129,49 @@ class ModelManager:
         """Validate, atomically persist the secret, then persist non-secret metadata."""
         self._validate_custom_fields(fields, secret=secret)
         env_name = str(fields["api_key_env_name"]).strip()
-        previous = self._read_dotenv_value(env_name)
-        await asyncio.to_thread(self.update_dotenv, env_name, secret, overwrite=overwrite)
+        previous_content = (
+            self.dotenv_path.read_text(encoding="utf-8") if self.dotenv_path.exists() else None
+        )
+        environment_names = {env_name, "API_BASE_URL", "MODEL_NAME"}
+        previous_environment = {name: os.environ.get(name) for name in environment_names}
+        await asyncio.to_thread(
+            self.update_dotenv,
+            env_name,
+            secret,
+            overwrite=overwrite,
+            extra_values={
+                "API_BASE_URL": str(fields["api_base_url"]).strip(),
+                "MODEL_NAME": str(fields["model_name"]).strip(),
+            },
+        )
         try:
+            existing = next(
+                (
+                    item
+                    for item in self._read_custom()
+                    if item.model_name == str(fields["model_name"]).strip()
+                ),
+                None,
+            )
+            if existing is not None and overwrite:
+                return await self.update_model(existing.id, **fields)
             return await self.create_model(**fields)
         except Exception:
-            await asyncio.to_thread(self._restore_dotenv_value, env_name, previous)
+            await asyncio.to_thread(
+                self._restore_dotenv_snapshot,
+                previous_content,
+                previous_environment,
+            )
             raise
 
-    def update_dotenv(self, env_name: str, secret: str, *, overwrite: bool = False) -> None:
+    def update_dotenv(
+        self,
+        env_name: str,
+        secret: str,
+        *,
+        overwrite: bool = False,
+        extra_values: Mapping[str, str] | None = None,
+    ) -> None:
         if not ENV_NAME_PATTERN.fullmatch(env_name):
             raise ValueError("API Key 环境变量名格式无效")
         if not secret.strip():
@@ -153,15 +187,20 @@ class ModelManager:
         ]
         if matched and not overwrite:
             raise ValueError("该 API Key 环境变量已存在，需要明确确认覆盖")
-        replacement = f"{env_name}={secret}\n"
-        if matched:
-            lines[matched[0]] = replacement
-            for index in reversed(matched[1:]):
-                del lines[index]
-        else:
-            if lines and not lines[-1].endswith(("\n", "\r")):
-                lines[-1] += "\n"
-            lines.append(replacement)
+        values = {env_name: secret, **(extra_values or {})}
+        for name, value in values.items():
+            matches = [
+                i for i, line in enumerate(lines) if re.match(rf"^\s*{re.escape(name)}\s*=", line)
+            ]
+            replacement = f"{name}={value}\n"
+            if matches:
+                lines[matches[0]] = replacement
+                for index in reversed(matches[1:]):
+                    del lines[index]
+            else:
+                if lines and not lines[-1].endswith(("\n", "\r")):
+                    lines[-1] += "\n"
+                lines.append(replacement)
         self.dotenv_path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.dotenv_path.with_suffix(self.dotenv_path.suffix + ".tmp")
         try:
@@ -170,7 +209,30 @@ class ModelManager:
         finally:
             if temporary.exists():
                 temporary.unlink()
-        os.environ[env_name] = secret
+        for name, value in values.items():
+            os.environ[name] = value
+
+    def _restore_dotenv_snapshot(
+        self,
+        content: str | None,
+        environment: Mapping[str, str | None],
+    ) -> None:
+        if content is None:
+            if self.dotenv_path.exists():
+                self.dotenv_path.unlink()
+        else:
+            temporary = self.dotenv_path.with_suffix(self.dotenv_path.suffix + ".tmp")
+            try:
+                temporary.write_text(content, encoding="utf-8")
+                os.replace(temporary, self.dotenv_path)
+            finally:
+                if temporary.exists():
+                    temporary.unlink()
+        for name, value in environment.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
 
     def _ensure_dotenv_structure(self) -> None:
         if not self.dotenv_template_path.exists():
