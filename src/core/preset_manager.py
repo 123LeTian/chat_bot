@@ -85,12 +85,19 @@ class PresetManager:
         description: str = "",
     ) -> Preset:
         user = self.require_current_user()
+        clean_name = name.strip()
+        clean_prompt = system_prompt.strip()
+        if not clean_name:
+            raise ValueError("预设名称不能为空")
+        if not clean_prompt:
+            raise ValueError("System Prompt 不能为空")
+        await self._ensure_unique_name(clean_name, user.id)
         return await self.storage.create_preset(
             Preset(
                 user_id=user.id,
-                name=name,
+                name=clean_name,
                 description=description,
-                system_prompt=system_prompt,
+                system_prompt=clean_prompt,
                 is_builtin=False,
             )
         )
@@ -105,6 +112,16 @@ class PresetManager:
     ) -> Preset:
         user = self.require_current_user()
         preset = await self._get_owned_custom_preset(preset_id, user)
+        if name is not None:
+            clean_name = name.strip()
+            if not clean_name:
+                raise ValueError("预设名称不能为空")
+            await self._ensure_unique_name(clean_name, user.id, exclude_id=preset_id)
+            name = clean_name
+        if system_prompt is not None:
+            system_prompt = system_prompt.strip()
+            if not system_prompt:
+                raise ValueError("System Prompt 不能为空")
         updated = preset.model_copy(
             update={
                 "name": name if name is not None else preset.name,
@@ -115,6 +132,16 @@ class PresetManager:
             }
         )
         return await self.storage.update_preset(updated)
+
+    async def _ensure_unique_name(
+        self, name: str, user_id: str, *, exclude_id: str | None = None
+    ) -> None:
+        presets = await self.storage.list_presets(user_id)
+        if any(
+            item.user_id == user_id and item.id != exclude_id and item.name == name
+            for item in presets
+        ):
+            raise ValueError(f"自定义预设名称已存在：{name}")
 
     async def delete_custom_preset(self, preset_id: str, *, confirm: bool = False) -> None:
         if not confirm:

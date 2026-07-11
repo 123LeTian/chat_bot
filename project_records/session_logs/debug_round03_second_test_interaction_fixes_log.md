@@ -1,5 +1,11 @@
 # Debug Round 03 Session Log
 
+## Corrective audit
+
+The original completion claim and tag `debug-round03-second-test-fixes` were premature. The tagged implementation did not close several interaction requirements from the Debug 03 prompt. Subsequent manual verification identified the missing paths individually: duplicate chat input echo, model/preset/title feedback refresh, history and search top-aligned pagination, complete preset management, and export-page clearing. These corrections are consolidated in a later corrective commit and `-v2` tag. This section intentionally preserves the real audit trail rather than rewriting the work as a one-pass completion.
+
+Corrective verification covers the actual routed flows, prompt ownership, screen ordering, feedback visibility, pagination, preset CRUD, Esc+Enter binding, persistence, and user isolation.
+
 ## Baseline
 
 - Branch: `master`; initial HEAD: `0266506`.

@@ -8,9 +8,9 @@ from collections.abc import AsyncIterable, Awaitable, Callable, Mapping
 from typing import Any
 
 from prompt_toolkit import PromptSession
+from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.patch_stdout import patch_stdout
 from rich.console import Console
-from rich.markdown import Markdown
 
 from src.core import (
     ChatEngine,
@@ -29,7 +29,6 @@ from src.ui.tui.menu_view import (
     render_main_menu,
     route_export_menu_command,
     route_main_menu_command,
-    route_preset_menu_command,
     route_user_menu_command,
 )
 from src.ui.tui.router import ScreenController
@@ -51,6 +50,10 @@ from src.ui.tui.screens import (
     render_main_menu_screen,
     render_model_config,
     render_model_selection,
+    render_preset_confirmation,
+    render_preset_detail,
+    render_preset_form,
+    render_preset_management,
     render_preset_selection,
     render_rename_session_prompt,
     render_search_prompt,
@@ -75,12 +78,31 @@ class AsyncPrompt:
 
     def __init__(self) -> None:
         self.session: PromptSession[str] | None = None
+        self.multiline_bindings = KeyBindings()
+
+        @self.multiline_bindings.add("escape", "enter")
+        def submit_multiline(event: object) -> None:
+            event.current_buffer.validate_and_handle()  # type: ignore[attr-defined]
 
     async def ask(self, prompt: str, *, multiline: bool = False) -> str:
         if self.session is None:
             self.session = PromptSession()
         with patch_stdout():
-            return await self.session.prompt_async(prompt, multiline=multiline)
+            return await self.session.prompt_async(
+                prompt,
+                multiline=multiline,
+                key_bindings=self.multiline_bindings if multiline else None,
+            )
+
+    def erase_submitted_line(self) -> None:
+        """Erase the prompt/input row after Enter without redrawing chat history."""
+        if self.session is None:
+            return
+        output = self.session.app.output
+        output.cursor_up(1)
+        output.cursor_backward(999)
+        output.erase_end_of_line()
+        output.flush()
 
 
 class TUIApplication(UIProtocol):
@@ -358,11 +380,15 @@ class TUIApplication(UIProtocol):
         while self.running:
             render_chat_commands_bar(self.console)
             try:
-                user_input = await self.prompt_once()
+                user_input = await self.prompt_once("  ▶ 输入消息，或输入 /help 查看命令：")
             except (KeyboardInterrupt, EOFError):
                 self.console.print("\n已退出聊天。", style="yellow")
                 self._current_session = None
                 return
+
+            # prompt_toolkit has already echoed the submitted value. Remove only that
+            # input row before rendering the stable canonical [ You ] block.
+            self._erase_submitted_chat_line()
 
             text = user_input.strip()
             if not text:
@@ -379,6 +405,7 @@ class TUIApplication(UIProtocol):
                     self.running = False
                     self._current_session = None
                     return
+                session = self._current_session or session
                 continue
 
             # 正常对话轮次
@@ -409,15 +436,20 @@ class TUIApplication(UIProtocol):
             return "exit_chat"
 
         if name == "rename":
-            await self._rename_current_session(session)
-            return None
+            changed = await self._rename_current_session(session)
+            return "chat_refreshed" if changed else None
 
         if name == "export":
             await self._export_current_session(session)
             return None
 
         if name == "model":
-            await self._switch_model_in_chat(session, args)
+            updated = await self._switch_model_in_chat(session, args)
+            if updated is not None:
+                self._refresh_chat_after_change(
+                    f"已切换模型：{updated.model_name}，历史上下文保留。"
+                )
+                return "chat_refreshed"
             return None
 
         if name == "preset":
@@ -429,9 +461,8 @@ class TUIApplication(UIProtocol):
                 self._current_session = updated
                 self._current_preset = preset
                 label = format_preset_name(preset) if preset else "无预设"
-                self.console.print(
-                    build_success_panel(f"已切换会话预设：{label}，历史上下文保留。")
-                )
+                self._refresh_chat_after_change(f"已切换会话预设：{label}，历史上下文保留。")
+                return "chat_refreshed"
             return None
 
         if name == "clear":
@@ -464,6 +495,8 @@ class TUIApplication(UIProtocol):
             result = await self._handle_chat_command(command, session, preset)
             if result in {"exit_chat", "exit_app"}:
                 return result
+            if result == "chat_refreshed":
+                return None
             break
         self.screen.begin_screen()
         render_chat_header(
@@ -474,17 +507,16 @@ class TUIApplication(UIProtocol):
         )
         return None
 
-    async def _rename_current_session(self, session: Session) -> None:
+    async def _rename_current_session(self, session: Session) -> bool:
         render_rename_session_prompt(self.console, session)
         new_title = (await self.prompt_once()).strip()
         if not new_title:
             self.console.print(build_info_panel("已取消重命名。"))
-            return
+            return False
         updated = await self.session_manager.rename_session(session.id, new_title)
         self._current_session = updated
-        if self._current_session is not None:
-            self._current_session = updated
-        self.console.print(build_success_panel("会话标题已更新"))
+        self._refresh_chat_after_change("会话标题已更新。")
+        return True
 
     async def _export_current_session(self, session: Session) -> None:
         try:
@@ -493,14 +525,27 @@ class TUIApplication(UIProtocol):
         except Exception as exc:
             self.console.print(build_error_panel(f"导出失败：{exc}"))
 
-    async def _switch_model_in_chat(self, session: Session, model_name: str) -> None:
+    async def _switch_model_in_chat(self, session: Session, model_name: str) -> Session | None:
         if not model_name:
             selected = await self._flow_select_model(session.model_name)
             model_name = selected or ""
         if not model_name:
             self.console.print(build_error_panel("模型名称不能为空。"))
+            return None
+        return await self.switch_chat_model(session, model_name)
+
+    def _refresh_chat_after_change(self, feedback: str) -> None:
+        session = self._current_session
+        if session is None:
             return
-        await self.switch_chat_model(session, model_name)
+        self.screen.begin_screen()
+        self.console.print(build_success_panel(feedback))
+        render_chat_header(
+            self.console,
+            session,
+            self.user_manager.require_current_user(),
+            self._current_preset,
+        )
 
     async def _process_chat_turn(
         self, session: Session, user_input: str, preset: Preset | None
@@ -537,11 +582,9 @@ class TUIApplication(UIProtocol):
 
     async def _flow_history_sessions(self) -> None:
         """历史会话管理。"""
+        page_size = 4
+        page = 0
         sessions = await self.session_manager.list_sessions()
-        if not sessions:
-            self.console.print(build_info_panel("暂无历史会话，请先新建聊天。", "提示"))
-            await self.safe_prompt("按 Enter 返回：")
-            return
 
         # 建立 preset_id → name 映射
         presets_map: dict[str, str] = {}
@@ -551,41 +594,60 @@ class TUIApplication(UIProtocol):
                 if preset:
                     presets_map[session.preset_id] = format_preset_name(preset)
 
+        feedback: str | None = None
         while True:
             user = self.user_manager.require_current_user()
             sessions = await self.session_manager.list_sessions()
-            if not sessions:
-                self.console.print(build_info_panel("暂无历史会话。"))
-                return
+            total_pages = max(1, (len(sessions) + page_size - 1) // page_size)
+            page = min(page, total_pages - 1)
+            start = page * page_size
+            visible_sessions = sessions[start : start + page_size]
 
             self.screen.begin_screen()
-            render_history_sessions(self.console, sessions, user, presets_map)
-            choice = (await self.prompt_once()).strip()
+            render_history_sessions(
+                self.console,
+                visible_sessions,
+                user,
+                presets_map,
+                start_index=start,
+                page=page + 1,
+                total_pages=total_pages,
+            )
+            if feedback is not None:
+                self.console.print(build_success_panel(feedback))
+                feedback = None
+            choice = (await self.prompt_once("  ▶ 请输入操作指令：")).strip()
 
             if choice.lower() == "b":
                 return
+            if choice.lower() == "n":
+                page = min(page + 1, total_pages - 1)
+                continue
+            if choice.lower() == "p":
+                page = max(page - 1, 0)
+                continue
 
             if choice.lower() in {"l", "r", "d"}:
                 labels = {"l": "加载", "r": "重命名", "d": "删除"}
                 index = (
-                    await self.prompt_once(f"  ▸ 请输入要{labels[choice.lower()]}的会话序号：")
+                    await self.prompt_once(f"  ▶ 请输入要{labels[choice.lower()]}的会话序号：")
                 ).strip()
                 if choice.lower() == "l":
                     await self._load_session_by_index(sessions, index)
                 elif choice.lower() == "r":
-                    await self._rename_session_by_index(sessions, index)
+                    feedback = await self._rename_session_by_index(sessions, index)
                 else:
-                    await self._delete_session_by_index(sessions, index)
+                    feedback = await self._delete_session_by_index(sessions, index)
                 continue
 
             # d <序号> 删除
             if choice.lower().startswith("d "):
-                await self._delete_session_by_index(sessions, choice[2:].strip())
+                feedback = await self._delete_session_by_index(sessions, choice[2:].strip())
                 continue
 
             # r <序号> 重命名
             if choice.lower().startswith("r "):
-                await self._rename_session_by_index(sessions, choice[2:].strip())
+                feedback = await self._rename_session_by_index(sessions, choice[2:].strip())
                 continue
 
             # 纯数字：加载会话
@@ -607,14 +669,14 @@ class TUIApplication(UIProtocol):
         else:
             self.console.print(build_error_panel("序号超出范围。"))
 
-    async def _delete_session_by_index(self, sessions: list[Session], choice: str) -> None:
+    async def _delete_session_by_index(self, sessions: list[Session], choice: str) -> str | None:
         if not choice.isdigit():
             self.console.print(build_error_panel("请输入有效序号。"))
-            return
+            return None
         index = int(choice) - 1
         if not (0 <= index < len(sessions)):
             self.console.print(build_error_panel("序号超出范围。"))
-            return
+            return None
 
         session = sessions[index]
         preset_name = "—"
@@ -624,36 +686,37 @@ class TUIApplication(UIProtocol):
                 preset_name = format_preset_name(preset)
 
         render_delete_session_confirm(self.console, session, preset_name)
-        confirm = (await self.prompt_once()).strip()
+        confirm = (await self.prompt_once("  ▶ 输入大写 DELETE 确认，直接回车取消：")).strip()
 
         if confirm != "DELETE":
             self.console.print(build_info_panel("已取消删除。"))
-            return
+            return None
 
         try:
             await self.session_manager.delete_session(session.id, confirm=True)
-            self.console.print(build_success_panel("会话已删除。"))
+            return "会话已删除。"
         except ValueError as exc:
             self.console.print(build_error_panel(str(exc)))
+            return None
 
-    async def _rename_session_by_index(self, sessions: list[Session], choice: str) -> None:
+    async def _rename_session_by_index(self, sessions: list[Session], choice: str) -> str | None:
         if not choice.isdigit():
             self.console.print(build_error_panel("请输入有效序号。"))
-            return
+            return None
         index = int(choice) - 1
         if not (0 <= index < len(sessions)):
             self.console.print(build_error_panel("序号超出范围。"))
-            return
+            return None
 
         session = sessions[index]
         render_rename_session_prompt(self.console, session)
-        new_title = (await self.prompt_once()).strip()
+        new_title = (await self.prompt_once("  ▶ 请输入新标题：")).strip()
         if not new_title:
             self.console.print(build_info_panel("已取消重命名。"))
-            return
+            return None
 
         await self.session_manager.rename_session(session.id, new_title)
-        self.console.print(build_success_panel("会话标题已更新"))
+        return "会话标题已更新。"
 
     # ── 搜索消息 ─────────────────────────────────────────────
 
@@ -661,28 +724,50 @@ class TUIApplication(UIProtocol):
         """搜索消息流程。"""
         self.screen.begin_screen()
         render_search_prompt(self.console)
-        keyword = (await self.prompt_once()).strip()
+        keyword = (await self.prompt_once("  ▶ 请输入关键词，或输入 b 返回：")).strip()
         if not keyword or keyword.lower() == "b":
             return
 
         results = await self.session_manager.search_messages(keyword)
-        render_search_results(self.console, results)
+        page_size = 5
+        page = 0
+        while True:
+            total_pages = max(1, (len(results) + page_size - 1) // page_size)
+            start = page * page_size
+            visible_results = results[start : start + page_size]
+            self.screen.begin_screen()
+            render_search_results(
+                self.console,
+                visible_results,
+                keyword,
+                start_index=start,
+                page=page + 1,
+                total_pages=total_pages,
+            )
 
-        if not results:
-            await self.safe_prompt("按 Enter 返回：")
-            return
+            if not results:
+                await self.safe_prompt("  ▶ 按 [Enter] 返回：")
+                return
 
-        choice = (await self.prompt_once()).strip()
-        if choice.lower() == "b":
-            return
-
-        if choice.isdigit():
-            index = int(choice) - 1
-            if 0 <= index < len(results):
-                result = results[index]
-                session = await self.session_manager.get_session(result.session_id)
-                preset = await self.preset_manager.resolve_preset(session.preset_id)
-                await self._run_chat_loop(session, preset)
+            choice = (
+                await self.prompt_once("  ▶ 输入序号加载会话，输入 n/p 翻页，或输入 b 返回：")
+            ).strip()
+            if choice.lower() == "b":
+                return
+            if choice.lower() == "n":
+                page = min(page + 1, total_pages - 1)
+                continue
+            if choice.lower() == "p":
+                page = max(page - 1, 0)
+                continue
+            if choice.isdigit():
+                index = int(choice) - 1
+                if 0 <= index < len(results):
+                    result = results[index]
+                    session = await self.session_manager.get_session(result.session_id)
+                    preset = await self.preset_manager.resolve_preset(session.preset_id)
+                    await self._run_chat_loop(session, preset)
+                    return
 
     # ── 模型配置 ─────────────────────────────────────────────
 
@@ -821,8 +906,11 @@ class TUIApplication(UIProtocol):
     async def _flow_export(self) -> None:
         """导出会话流程。"""
         while True:
+            self.screen.begin_screen()
             render_export_menu(self.console)
-            choice = route_export_menu_command(await self.prompt_once())
+            choice = route_export_menu_command(
+                await self.prompt_once("  ▶ 请选择导出方式 (1-2, b)：")
+            )
 
             if choice == "back":
                 return
@@ -1102,84 +1190,138 @@ class TUIApplication(UIProtocol):
         choice = (await self.safe_prompt(f"模型 [{default_model}]：")).strip()
         return choice or default_model
 
-    async def switch_chat_model(self, session: Session, model_name: str) -> None:
+    async def switch_chat_model(self, session: Session, model_name: str) -> Session | None:
         if not model_name:
             await self.show_error("模型名称不能为空。")
-            return
+            return None
         self.chat_engine.switch_model(model_name)
         updated = await self.session_manager.switch_session_model(session.id, model_name)
         session.model_name = updated.model_name
         self._current_session = updated
-        self.console.print(f"已切换模型：{model_name}，历史上下文保留。", style="green")
+        return updated
 
     async def run_chat_turn(self, session: Session, user_input: str, preset: Preset | None) -> None:
         """兼容旧接口——供测试调用。"""
         await self._process_chat_turn(session, user_input, preset)
 
     async def manage_presets(self) -> None:
+        feedback: str | None = None
         while True:
-            presets = await self.preset_manager.list_presets(include_none=False)
-            self.console.print(build_presets_table(presets))
-            self.console.print("1 查看 | 2 新增 | 3 编辑 | 4 删除 | b 返回")
-            action = route_preset_menu_command(await self.safe_prompt("预设管理："))
-            if action == "back":
+            presets = list(await self.preset_manager.list_presets(include_none=False))
+            user = self.user_manager.require_current_user()
+            self.screen.begin_screen()
+            render_preset_management(self.console, user, presets)
+            if feedback:
+                self.console.print(build_success_panel(feedback))
+                feedback = None
+            action = (await self.prompt_once("  ▶ 请输入操作指令：")).strip().lower()
+            if action == "b":
                 return
-            if action == "list":
+            if action in {"c", "v"}:
                 await self.show_preset_detail(presets)
-            elif action == "create":
-                await self.create_preset_flow()
-            elif action == "edit":
-                await self.edit_preset_flow(presets)
-            elif action == "delete":
-                await self.delete_preset_flow(presets)
+            elif action == "a":
+                if await self.create_preset_flow():
+                    feedback = "自定义预设已创建。"
+            elif action == "e":
+                if await self.edit_preset_flow(presets):
+                    feedback = "自定义预设已更新。"
+            elif action == "d":
+                if await self.delete_preset_flow(presets):
+                    feedback = "已删除预设；已有会话已安全切换为无预设。"
             else:
-                await self.show_error("未知命令。")
+                self.console.print(build_error_panel("无效操作，请输入 c/a/e/d/b。"))
 
     async def show_preset_detail(self, presets: list[Preset]) -> None:
-        preset = select_by_index_or_id(presets, await self.safe_prompt("输入预设序号："))
+        raw = await self.prompt_once("  ▶ 请输入要查看的预设序号：")
+        preset = select_by_index_or_id(presets, raw)
         if preset is None:
             await self.show_error("没有找到对应预设。")
             return
-        self.console.print(Markdown(f"## {preset.name}\n\n{preset.system_prompt}"))
+        self.screen.begin_screen()
+        owner = "系统" if preset.is_builtin else self.user_manager.require_current_user().username
+        render_preset_detail(self.console, preset, owner)
+        await self.prompt_once("  ▶ 按 [Enter] 返回：")
 
-    async def create_preset_flow(self) -> None:
-        name = (await self.safe_prompt("预设名称：")).strip()
-        description = (await self.safe_prompt("说明：")).strip()
-        system_prompt = (await self.safe_prompt("系统提示词：", multiline=True)).strip()
-        await self.preset_manager.create_custom_preset(name, system_prompt, description)
-        self.console.print("已创建自定义预设。", style="green")
+    async def create_preset_flow(self) -> bool:
+        name = description = system_prompt = ""
+        while True:
+            self.screen.begin_screen()
+            render_preset_form(self.console, "➕ 新增自定义预设")
+            entered = (await self.prompt_once(f"  ▶ 名称 [{name}]：")).strip()
+            name = entered or name
+            entered = (await self.prompt_once(f"  ▶ 描述 [{description}]：")).strip()
+            description = entered or description
+            entered = (
+                await self.prompt_once(
+                    "  ▶ System Prompt（支持多行，按 Esc+Enter 提交）：\n",
+                    multiline=True,
+                )
+            ).strip()
+            system_prompt = entered or system_prompt
+            if not name or not system_prompt:
+                self.console.print(build_error_panel("名称和 System Prompt 不能为空。"))
+                await self.prompt_once("  ▶ 按 [Enter] 返回编辑：")
+                continue
+            self.screen.begin_screen()
+            render_preset_confirmation(self.console, name, description, system_prompt)
+            action = (await self.prompt_once("  ▶ 请选择操作：")).strip().lower()
+            if action == "b":
+                return False
+            if action == "e":
+                continue
+            if action != "s":
+                continue
+            try:
+                await self.preset_manager.create_custom_preset(name, system_prompt, description)
+                return True
+            except ValueError as exc:
+                self.console.print(build_error_panel(str(exc)))
+                await self.prompt_once("  ▶ 按 [Enter] 返回编辑：")
 
-    async def edit_preset_flow(self, presets: list[Preset]) -> None:
-        preset = select_by_index_or_id(presets, await self.safe_prompt("输入要编辑的预设序号："))
+    async def edit_preset_flow(self, presets: list[Preset]) -> bool:
+        preset = select_by_index_or_id(
+            presets, await self.prompt_once("  ▶ 请输入要编辑的预设序号：")
+        )
         if preset is None:
             await self.show_error("没有找到对应预设。")
-            return
-        name = (await self.safe_prompt(f"名称 [{preset.name}]：")).strip() or preset.name
-        description = (
-            await self.safe_prompt(f"说明 [{preset.description}]：")
-        ).strip() or preset.description
+            return False
+        if preset.is_builtin:
+            self.console.print(build_error_panel("系统内置预设为只读，不能编辑。"))
+            return False
+        self.screen.begin_screen()
+        render_preset_form(self.console, "✏️ 编辑自定义预设")
+        name = (await self.prompt_once(f"  ▶ 名称 [{preset.name}]：")).strip()
+        description = (await self.prompt_once(f"  ▶ 描述 [{preset.description}]：")).strip()
         system_prompt = (
-            await self.safe_prompt("系统提示词，留空保持不变：", multiline=True)
+            await self.prompt_once(
+                "  ▶ System Prompt（留空保持不变，Esc+Enter 提交）：\n",
+                multiline=True,
+            )
         ).strip()
         await self.preset_manager.edit_custom_preset(
             preset.id,
-            name=name,
-            description=description,
+            name=name or None,
+            description=description if description else None,
             system_prompt=system_prompt or None,
         )
-        self.console.print("已更新预设。", style="green")
+        return True
 
-    async def delete_preset_flow(self, presets: list[Preset]) -> None:
-        preset = select_by_index_or_id(presets, await self.safe_prompt("输入要删除的预设序号："))
+    async def delete_preset_flow(self, presets: list[Preset]) -> bool:
+        preset = select_by_index_or_id(
+            presets, await self.prompt_once("  ▶ 请输入要删除的预设序号：")
+        )
         if preset is None:
             await self.show_error("没有找到对应预设。")
-            return
-        confirm = await self.safe_prompt(f"确认删除预设 {preset.name}？输入 yes：")
-        if confirm.strip().lower() != "yes":
-            self.console.print("已取消。", style="yellow")
-            return
+            return False
+        if preset.is_builtin:
+            self.console.print(build_error_panel("系统内置预设为只读，不能删除。"))
+            return False
+        confirm = await self.prompt_once(f"  ▶ 确认删除预设 {preset.name}，请输入大写 DELETE：")
+        if confirm.strip() != "DELETE":
+            self.console.print(build_info_panel("已取消删除。"))
+            return False
         await self.preset_manager.delete_custom_preset(preset.id, confirm=True)
-        self.console.print("已删除预设。", style="green")
+        return True
 
     async def search_messages(self) -> None:
         keyword = (await self.safe_prompt("搜索关键词：")).strip()
@@ -1222,6 +1364,11 @@ class TUIApplication(UIProtocol):
     async def prompt_once(self, text: str = "", *, multiline: bool = False) -> str:
         """Read one value while keeping visible prompt ownership in exactly one place."""
         return await self.safe_prompt(text, multiline=multiline)
+
+    def _erase_submitted_chat_line(self) -> None:
+        erase = getattr(self.prompt, "erase_submitted_line", None)
+        if callable(erase):
+            erase()
 
     def sync_current_user(self, user: User | None) -> None:
         self.user_manager.current_user = user

@@ -57,6 +57,8 @@ Step 9 review basis: original requirements document `docs/需求说明文档.md`
 | Main-menu batch export | strict `parse_index_selection`; current-session export remains `/export` only | parser and screen tests | Complete |
 # Debug Round 03 traceability
 
+> Audit note: the original Debug 03 tag was incomplete. The v2 corrective candidate adds routed interaction tests for chat input erasure, feedback refresh, history/search pagination, preset CRUD, and export screen ordering.
+
 | Requirement | Implementation | Verification |
 |---|---|---|
 | Persisted safe model CRUD | `ModelDefinition`, `ModelManager` | `tests/test_model_manager.py` |

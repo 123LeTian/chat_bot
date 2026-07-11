@@ -92,7 +92,6 @@ def render_welcome_back(
         _block(
             f"👋 欢迎回来，{user.username}！",
             ["📊 数据统计：", f"   - 最近会话：{session_count} 个", f"   - 上次使用：{last}"],
-            "按 [Enter] 进入主菜单：",
         )
     )
 
@@ -154,7 +153,6 @@ def render_chat_header(
 
 def render_chat_commands_bar(console: Console) -> None:
     console.print(MINOR)
-    console.print("  ▸ 输入消息，或输入 /help 查看命令：")
 
 
 def render_user_bubble(console: Console, content: str) -> None:
@@ -184,11 +182,18 @@ def render_chat_token_usage(
 
 
 def render_history_sessions(
-    console: Console, sessions: list[Session], user: User, presets: dict[str, str] | None = None
+    console: Console,
+    sessions: list[Session],
+    user: User,
+    presets: dict[str, str] | None = None,
+    *,
+    start_index: int = 0,
+    page: int = 1,
+    total_pages: int = 1,
 ) -> None:
     presets = presets or {}
     rows: list[str] = []
-    for i, session in enumerate(sessions, 1):
+    for i, session in enumerate(sessions, start_index + 1):
         preset_name = presets.get(session.preset_id or "", "无预设")
         created = session.created_at.strftime("%Y-%m-%d %H:%M")
         updated = session.updated_at.strftime("%Y-%m-%d %H:%M")
@@ -204,7 +209,8 @@ def render_history_sessions(
         _block(
             f"🕘 历史会话（当前用户：{user.username}）",
             rows or ["暂无数据。"],
-            "[l] 加载对话  [r] 重命名  [d] 删除  [b] 返回主菜单\n  ▸ 请输入操作指令：",
+            f"第 {page}/{total_pages} 页  [n] 下一页  [p] 上一页\n"
+            "  [l] 加载对话  [r] 重命名  [d] 删除  [b] 返回主菜单",
         )
     )
 
@@ -214,14 +220,21 @@ def render_search_prompt(console: Console) -> None:
         _block(
             "🔍 搜索消息",
             ["搜索范围：当前用户的全部历史消息"],
-            "▸ 请输入关键词，或输入 b 返回：",
         )
     )
 
 
-def render_search_results(console: Console, results: list[SearchResult]) -> None:
-    rows = []
-    for i, result in enumerate(results, 1):
+def render_search_results(
+    console: Console,
+    results: list[SearchResult],
+    keyword: str = "",
+    *,
+    start_index: int = 0,
+    page: int = 1,
+    total_pages: int = 1,
+) -> None:
+    rows: list[str] = []
+    for i, result in enumerate(results, start_index + 1):
         rows.extend(
             [
                 f"[{i}] {result.session_title} · {result.created_at:%Y-%m-%d %H:%M}",
@@ -229,13 +242,18 @@ def render_search_results(console: Console, results: list[SearchResult]) -> None
                 "",
             ]
         )
-    console.print(
-        _block(
-            "🔍 搜索结果",
-            rows or ["暂无匹配结果。"],
-            "▸ 输入序号加载会话，或输入 b 返回：",
-        )
+    lines = [MAJOR, "  🔍 搜索结果", MINOR]
+    if keyword:
+        lines.extend([f'  关键词："{keyword}"', MINOR])
+    lines.extend(f"  {line}" if line else "" for line in (rows or ["暂无匹配结果。"]))
+    lines.extend(
+        [
+            MINOR,
+            f"  第 {page}/{total_pages} 页  [n] 下一页  [p] 上一页",
+            "  [序号] 加载会话  [b] 返回主菜单",
+        ]
     )
+    console.print(Text("\n".join(lines)))
 
 
 def render_model_config(
@@ -283,12 +301,80 @@ def render_system_settings(console: Console) -> None:
     )
 
 
+def render_preset_management(console: Console, user: User, presets: list[Preset]) -> None:
+    builtins = [item for item in presets if item.is_builtin]
+    custom = [item for item in presets if not item.is_builtin]
+    rows = ["[ 系统内置 · 只读 ]"]
+    rows.extend(
+        f"[{index}] {item.name} (内置) - {item.description}"
+        for index, item in enumerate(builtins, 1)
+    )
+    rows.extend(["", "[ 我的自定义预设 ]"])
+    offset = len(builtins)
+    rows.extend(
+        [
+            f"[{index}] {item.name} - {item.description}"
+            for index, item in enumerate(custom, offset + 1)
+        ]
+        or ["暂无自定义预设。"]
+    )
+    rows.extend(
+        [
+            "",
+            "[c] 查看预设",
+            "[a] 新增自定义预设",
+            "[e] 编辑自定义预设",
+            "[d] 删除自定义预设",
+            "[b] 返回主菜单",
+        ]
+    )
+    console.print(_block(f"🎭 会话预设管理（当前用户：{user.username}）", rows))
+
+
+def render_preset_form(console: Console, title: str) -> None:
+    console.print(_block(title, []))
+
+
+def render_preset_confirmation(
+    console: Console, name: str, description: str, system_prompt: str
+) -> None:
+    preview = system_prompt[:160] + ("……" if len(system_prompt) > 160 else "")
+    console.print(
+        _block(
+            "📋 确认新增预设",
+            [
+                f"名称: {name}",
+                f"描述: {description or '—'}",
+                "Prompt 预览:",
+                preview,
+                "",
+                "[s] 保存    [e] 返回编辑    [b] 取消",
+            ],
+        )
+    )
+
+
+def render_preset_detail(console: Console, preset: Preset, owner: str) -> None:
+    console.print(
+        _block(
+            f"📋 预设详情：{preset.name}",
+            [
+                f"名称: {preset.name}",
+                f"描述: {preset.description or '—'}",
+                f"类型: {'系统内置 · 只读' if preset.is_builtin else '自定义'}",
+                f"归属: {owner}",
+                "System Prompt:",
+                preset.system_prompt,
+            ],
+        )
+    )
+
+
 def render_export_menu(console: Console) -> None:
     console.print(
         _block(
             "📤 导出会话",
             ["[1] 从历史会话选择导出", "[2] 导出当前用户全部会话", "[b] 返回主菜单"],
-            "▸ 请选择导出方式 (1-2, b)：",
         )
     )
 
@@ -318,7 +404,7 @@ def render_user_switch(console: Console, users: list[User]) -> None:
 
 
 def render_rename_session_prompt(console: Console, session: Session) -> None:
-    console.print(_block("✏️ 重命名会话", [f"当前标题: {session.title}"], "▸ 请输入新标题："))
+    console.print(_block("✏️ 重命名会话", [f"当前标题: {session.title}"]))
 
 
 def render_delete_session_confirm(
@@ -328,7 +414,7 @@ def render_delete_session_confirm(
     console.print(
         f"  ⚠️ 即将删除“{session.title}”及其全部消息。\n"
         f"  配置: {session.model_name} · {preset_name}\n"
-        "  ▸ 输入大写 DELETE 确认，直接回车取消："
+        "  确认删除需输入大写 DELETE。"
     )
 
 

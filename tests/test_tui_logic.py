@@ -123,6 +123,46 @@ def test_async_prompt_uses_prompt_async_and_no_blocking_input_in_tui() -> None:
     assert "input(" not in tui_sources
 
 
+def test_multiline_prompt_has_real_escape_enter_submit_binding() -> None:
+    from prompt_toolkit.keys import Keys
+
+    prompt = AsyncPrompt()
+    bindings = prompt.multiline_bindings.get_bindings_for_keys((Keys.Escape, Keys.Enter))
+    assert len(bindings) == 1
+
+
+def test_chat_input_erase_uses_prompt_toolkit_output_without_full_clear() -> None:
+    events: list[object] = []
+
+    class RecordingOutput:
+        def cursor_up(self, amount: int) -> None:
+            events.append(("cursor_up", amount))
+
+        def cursor_backward(self, amount: int) -> None:
+            events.append(("cursor_backward", amount))
+
+        def erase_end_of_line(self) -> None:
+            events.append("erase_end_of_line")
+
+        def flush(self) -> None:
+            events.append("flush")
+
+    prompt = AsyncPrompt()
+    prompt.session = type(
+        "SessionStub",
+        (),
+        {"app": type("AppStub", (), {"output": RecordingOutput()})()},
+    )()
+    prompt.erase_submitted_line()
+
+    assert events == [
+        ("cursor_up", 1),
+        ("cursor_backward", 999),
+        "erase_end_of_line",
+        "flush",
+    ]
+
+
 async def test_render_chat_stream_consumes_chat_stream_event_protocol() -> None:
     async def events() -> AsyncIterator[ChatStreamEvent]:
         yield ChatStreamEvent(type="chunk", content="你")
@@ -209,6 +249,63 @@ async def test_tui_model_command_switches_engine_and_persists_session_model(
     assert (await backend.get_session(session.id)).model_name == "mock-next"
     assert (await backend.list_sessions(user.id))[0].model_name == "mock-next"
     assert [message.content for message in await backend.list_messages(session.id)] == ["历史仍在"]
+
+
+async def test_model_switch_feedback_precedes_updated_chat_header(
+    app: TUIApplication,
+    backend: SQLiteBackend,
+) -> None:
+    user = await backend.create_user(User(username="feedback-user"))
+    app.sync_current_user(user)
+    session = await backend.create_session(
+        Session(user_id=user.id, title="真实标题", model_name="mock-chat")
+    )
+    app._current_session = session
+    app._current_preset = None
+    command = type("Command", (), {"name": "model", "args": "mock-next"})()
+
+    await app._handle_chat_command(command, session, None)
+
+    output = app.console.export_text()
+    feedback = "✅ 已切换模型：mock-next，历史上下文保留。"
+    header = "💬 Chat: 真实标题 (mock-next | 不使用预设)"
+    assert feedback in output
+    assert header in output
+    assert output.index(feedback) < output.index(header)
+
+
+async def test_help_model_selection_does_not_clear_feedback_or_duplicate_header(
+    app: TUIApplication,
+    backend: SQLiteBackend,
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["/model", "1"])
+
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            del multiline
+            return next(self.answers)
+
+    user = await backend.create_user(User(username="help-model-user"))
+    app.sync_current_user(user)
+    session = await backend.create_session(
+        Session(user_id=user.id, title="你是什么模型", model_name="mock-chat")
+    )
+    preset = await backend.create_preset(
+        Preset(name="翻译助手", system_prompt="翻译", is_builtin=True)
+    )
+    app._current_session = session
+    app._current_preset = preset
+    app.prompt = QueuePrompt()  # type: ignore[assignment]
+
+    await app._run_help_page(session, preset)
+
+    output = app.console.export_text()
+    feedback = "✅ 已切换模型：mock-chat，历史上下文保留。"
+    header = "💬 Chat: 你是什么模型 (mock-chat | 翻译助手 (内置))"
+    assert feedback in output
+    assert output.count(header) == 1
+    assert output.index(feedback) < output.index(header)
 
 
 async def test_settings_shows_current_user_statistics(
@@ -330,6 +427,8 @@ def test_welcome_back_exists() -> None:
     output = console.export_text()
     assert "欢迎回来" in output
     assert "test" in output
+    # The interactive prompt owns this text; the renderer must not print a duplicate.
+    assert "按 [Enter] 进入主菜单：" not in output
 
 
 def test_error_panel_no_traceback() -> None:
@@ -391,6 +490,40 @@ def test_history_sessions_format() -> None:
     assert "最后更新" in output
 
 
+async def test_history_page_two_stage_rename_uses_inline_prompts_and_visible_feedback(
+    app: TUIApplication,
+    backend: SQLiteBackend,
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["r", "1", "新标题", "b"])
+            self.messages: list[str] = []
+
+        async def ask(self, message: str, *, multiline: bool = False) -> str:
+            del multiline
+            self.messages.append(message)
+            return next(self.answers)
+
+    user = await backend.create_user(User(username="history-user"))
+    app.sync_current_user(user)
+    await backend.create_session(Session(user_id=user.id, title="旧标题", model_name="mock-chat"))
+    prompt = QueuePrompt()
+    app.prompt = prompt  # type: ignore[assignment]
+
+    await app._flow_history_sessions()
+
+    output = app.console.export_text()
+    assert output.startswith("=" * 72 + "\n  🕘 历史会话（当前用户：history-user）")
+    assert prompt.messages == [
+        "  ▶ 请输入操作指令：",
+        "  ▶ 请输入要重命名的会话序号：",
+        "  ▶ 请输入新标题：",
+        "  ▶ 请输入操作指令：",
+    ]
+    assert "新标题" in output
+    assert "✅ 会话标题已更新。" in output
+
+
 def test_search_results_format() -> None:
     from datetime import datetime, timezone
 
@@ -410,6 +543,120 @@ def test_search_results_format() -> None:
     assert "测试内容" in output
 
 
+def test_search_results_starts_with_title_then_keyword() -> None:
+    from src.ui.tui.screens import render_search_results
+
+    console = Console(record=True, width=100)
+    render_search_results(console, [], "模型")
+    output = console.export_text()
+    expected = "=" * 72 + "\n  🔍 搜索结果\n" + "-" * 72 + '\n  关键词："模型"\n' + "-" * 72
+    assert output.startswith(expected)
+
+
+async def test_search_flow_clears_again_before_results_and_owns_inline_prompts(
+    app: TUIApplication,
+    backend: SQLiteBackend,
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["needle", "b"])
+            self.messages: list[str] = []
+
+        async def ask(self, message: str, *, multiline: bool = False) -> str:
+            del multiline
+            self.messages.append(message)
+            return next(self.answers)
+
+    class RecordingScreen:
+        def __init__(self) -> None:
+            self.begin_count = 0
+
+        def begin_screen(self) -> None:
+            self.begin_count += 1
+
+    user = await backend.create_user(User(username="search-user"))
+    app.sync_current_user(user)
+    session = await backend.create_session(
+        Session(user_id=user.id, title="搜索会话", model_name="mock-chat")
+    )
+    await backend.add_message(Message(session_id=session.id, role="human", content="needle"))
+    prompt = QueuePrompt()
+    screen = RecordingScreen()
+    app.prompt = prompt  # type: ignore[assignment]
+    app.screen = screen  # type: ignore[assignment]
+
+    await app._flow_search_messages()
+
+    assert screen.begin_count == 2
+    assert prompt.messages == [
+        "  ▶ 请输入关键词，或输入 b 返回：",
+        "  ▶ 输入序号加载会话，输入 n/p 翻页，或输入 b 返回：",
+    ]
+    assert '关键词："needle"' in app.console.export_text()
+
+
+async def test_history_first_page_is_bounded_so_header_remains_visible(
+    app: TUIApplication,
+    backend: SQLiteBackend,
+) -> None:
+    class BackPrompt:
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            del multiline
+            return "b"
+
+    user = await backend.create_user(User(username="paged-history"))
+    app.sync_current_user(user)
+    for index in range(9):
+        await backend.create_session(
+            Session(user_id=user.id, title=f"会话-{index + 1}", model_name="mock-chat")
+        )
+    app.prompt = BackPrompt()  # type: ignore[assignment]
+
+    await app._flow_history_sessions()
+
+    output = app.console.export_text()
+    assert output.startswith("=" * 72 + "\n  🕘 历史会话（当前用户：paged-history）")
+    assert "第 1/3 页" in output
+    assert "[5]" not in output
+
+
+async def test_preset_management_create_flow_from_main_page(
+    app: TUIApplication,
+    backend: SQLiteBackend,
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(
+                ["a", "Python 导师", "用教学方式解释 Python", "耐心解释 Python", "s", "b"]
+            )
+            self.messages: list[str] = []
+
+        async def ask(self, message: str, *, multiline: bool = False) -> str:
+            self.messages.append(message)
+            if "System Prompt" in message:
+                assert multiline is True
+            return next(self.answers)
+
+    user = await backend.create_user(User(username="preset-page-user"))
+    app.sync_current_user(user)
+    prompt = QueuePrompt()
+    app.prompt = prompt  # type: ignore[assignment]
+
+    await app.manage_presets()
+
+    output = app.console.export_text()
+    assert output.startswith("=" * 72 + "\n  🎭 会话预设管理（当前用户：preset-page-user）")
+    assert "[c] 查看预设" in output
+    assert "[a] 新增自定义预设" in output
+    assert "📋 确认新增预设" in output
+    assert "✅ 自定义预设已创建。" in output
+    presets = await backend.list_presets(user.id)
+    custom = [item for item in presets if item.user_id == user.id]
+    assert [(item.name, item.system_prompt) for item in custom] == [
+        ("Python 导师", "耐心解释 Python")
+    ]
+
+
 def test_search_empty_results() -> None:
     from src.ui.tui.screens import render_search_results
 
@@ -425,7 +672,8 @@ def test_chat_commands_bar() -> None:
     console = Console(record=True, width=80)
     render_chat_commands_bar(console)
     output = console.export_text()
-    assert "/help" in output
+    assert output.strip() == "-" * 72
+    assert "/help" not in output
 
 
 def test_ascii_screens_have_no_vertical_or_box_borders() -> None:
@@ -481,6 +729,38 @@ def test_history_and_export_show_canonical_actions() -> None:
     assert "[r] 重命名" in output
     assert "[d] 删除" in output
     assert "导出当前会话" not in output
+
+
+async def test_export_flow_begins_screen_before_top_aligned_title(
+    app: TUIApplication,
+) -> None:
+    class BackPrompt:
+        def __init__(self) -> None:
+            self.messages: list[str] = []
+
+        async def ask(self, message: str, *, multiline: bool = False) -> str:
+            del multiline
+            self.messages.append(message)
+            return "b"
+
+    class RecordingScreen:
+        def __init__(self) -> None:
+            self.events: list[str] = []
+
+        def begin_screen(self) -> None:
+            self.events.append("begin_screen")
+
+    prompt = BackPrompt()
+    screen = RecordingScreen()
+    app.prompt = prompt  # type: ignore[assignment]
+    app.screen = screen  # type: ignore[assignment]
+
+    await app._flow_export()
+
+    output = app.console.export_text()
+    assert screen.events == ["begin_screen"]
+    assert output.startswith("=" * 72 + "\n  📤 导出会话\n" + "-" * 72)
+    assert prompt.messages == ["  ▶ 请选择导出方式 (1-2, b)："]
 
 
 # ── 新增：用户流程测试 ──────────────────────────────────────

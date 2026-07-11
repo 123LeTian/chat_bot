@@ -1,5 +1,11 @@
 # Debug Round 03 Git History
 
+## Audit correction
+
+`b108b43` / `debug-round03-second-test-fixes` must not be treated as the final accepted Debug 03 implementation. Manual verification after that tag found requirements that were present in the prompt but absent or incomplete in the code. The repository keeps that tag unchanged for traceability. A later consolidated corrective commit contains the interaction and preset-management fixes, and `debug-round03-second-test-fixes-v2` identifies the corrected acceptance candidate.
+
+The history is intentionally not rewritten to claim that the corrections were completed in one pass.
+
 - Baseline branch: `master`
 - Baseline HEAD: `0266506`
 - Round 02 commit/tag: `1608f26` / `debug-round02-tui-interaction-experience`
