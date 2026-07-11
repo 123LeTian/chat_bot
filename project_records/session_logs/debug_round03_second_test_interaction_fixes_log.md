@@ -1,31 +1,31 @@
-# Debug Round 03 Session Log
+# Debug Round 03 会话日志
 
-## Corrective audit
+## 纠正审计
 
-The original completion claim and tag `debug-round03-second-test-fixes` were premature. The tagged implementation did not close several interaction requirements from the Debug 03 prompt. Subsequent manual verification identified the missing paths individually: duplicate chat input echo, model/preset/title feedback refresh, history and search top-aligned pagination, complete preset management, and export-page clearing. These corrections are consolidated in a later corrective commit and `-v2` tag. This section intentionally preserves the real audit trail rather than rewriting the work as a one-pass completion.
+原完成声明及 tag `debug-round03-second-test-fixes` 创建过早。该 tag 对应实现没有闭环 Debug 03 Prompt 中的多项交互要求。后续人工验收逐项发现：聊天输入重复回显，模型、预设和标题变更反馈刷新，历史与搜索页面顶部标题和分页，完整会话预设管理，以及导出页面清屏。相关修复已合并至后续纠正提交和 `-v2` tag。本节保留真实审计轨迹，不把工作改写成一次性完成。
 
-Corrective verification covers the actual routed flows, prompt ownership, screen ordering, feedback visibility, pagination, preset CRUD, Esc+Enter binding, persistence, and user isolation.
+纠正验收覆盖真实路由流程、输入提示所有权、页面顺序、反馈可见性、分页、预设 CRUD、Esc+Enter 按键绑定、持久化和用户隔离。
 
-## Baseline
+## 基线
 
-- Branch: `master`; initial HEAD: `0266506`.
-- Round 02: `1608f26`, tag `debug-round02-tui-interaction-experience`.
-- Only initial worktree change: user-owned `uv.lock`; it was not edited, staged, or committed.
+- 分支：`master`；初始 HEAD：`0266506`。
+- Round 02：`1608f26`，tag：`debug-round02-tui-interaction-experience`。
+- 初始工作区只有用户原有 `uv.lock` 修改；本轮未修改、未暂存、未提交。
 
-## Nine issue groups
+## 九项问题组
 
-1. Startup: the real user query occurs after rendering; monotonic elapsed time and injectable sleeper enforce the 1.5-second interactive minimum.
-2. Welcome: duplicate Enter copy was removed; a single same-line prompt remains.
-3. Chat: `/preset` now persists `Session.preset_id`, updates live state, supports no preset, and reports feedback; help-page navigation propagates menu/quit results.
-4. History: retained clear-before-header and same-line two-stage prompts.
-5. Search: retained current-user storage filtering and clear-before-results behavior.
-6. Models: added `ModelDefinition` and `ModelManager`, atomic UTF-8 JSON metadata persistence, environment-variable key references, built-in read-only rules, custom CRUD, per-user default, and injectable connection probes.
-7. Presets: retained owned custom CRUD and built-in read-only behavior; added cross-backend session preset persistence and live chat use.
-8. Export: retained clear-before-page and Round 02 multi-select/all behavior.
-9. Exit: all normal application exits render one unified final screen.
+1. 启动：先渲染再执行真实用户查询；使用单调时钟和可注入 sleeper 保证交互模式最少展示 1.5 秒。
+2. 欢迎页：删除重复 Enter 文案，只保留一次同行输入提示。
+3. 聊天：`/preset` 持久化 `Session.preset_id`、更新运行时状态、支持无预设并显示反馈；帮助页正确向上传播菜单和退出结果。
+4. 历史：进入前清屏、标题优先、两段式同行输入，并通过分页保证标题处于页面顶部。
+5. 搜索：按当前用户过滤；结果页进入前清屏、标题优先并支持分页。
+6. 模型：新增 `ModelDefinition` 和 `ModelManager`，使用原子 UTF-8 JSON 持久化安全元数据，API Key 仅保存环境变量名；支持内置只读、自定义 CRUD、用户默认模型和可注入连接测试。
+7. 预设：实现当前用户自定义 CRUD、内置只读、Esc+Enter 多行提交、用户隔离、跨后端会话预设持久化和聊天运行时切换。
+8. 导出：进入前清屏，标题位于顶部，并保留 Round 02 的历史多选和全部导出行为。
+9. 退出：所有正常退出路径统一渲染一次结束页面。
 
-## Evidence
+## 验收证据
 
-- Unit/manager coverage: `tests/test_model_manager.py`.
-- Existing storage, manager, renderer, routing, and integration suite was rerun.
-- No real API was called and no secret value is persisted or displayed.
+- 单元和管理器覆盖：`tests/test_model_manager.py`、`tests/test_tui_logic.py`。
+- 已重新运行存储、管理器、渲染器、路由及集成测试套件。
+- 未调用真实 API，未持久化或显示密钥明文。

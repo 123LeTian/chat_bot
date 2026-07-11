@@ -1,33 +1,33 @@
-# Debug Round 03 Git History
+# Debug Round 03 Git 历史
 
-## Audit correction
+## 审计纠正
 
-`b108b43` / `debug-round03-second-test-fixes` must not be treated as the final accepted Debug 03 implementation. Manual verification after that tag found requirements that were present in the prompt but absent or incomplete in the code. The repository keeps that tag unchanged for traceability. A later consolidated corrective commit contains the interaction and preset-management fixes, and `debug-round03-second-test-fixes-v2` identifies the corrected acceptance candidate.
+`b108b43` / `debug-round03-second-test-fixes` 不得作为 Debug 03 最终验收实现。该 tag 创建后的人工验收发现，Prompt 中已有的多项要求在代码中缺失或未完成。仓库保留原 tag 不变以便追溯。后续合并纠正提交包含交互和预设管理修复，`debug-round03-second-test-fixes-v2` 标记纠正后的验收候选版本。
 
-The history is intentionally not rewritten to claim that the corrections were completed in one pass.
+Git 历史不会被改写为“所有纠正工作一次完成”，以确保记录真实。
 
-### Corrective v2 result
+### 纠正版本 v2 结果
 
-- Consolidated corrective commit: `a3c9a31a877166a4d50faaebc43fd18a0c95e48f`
-- Commit subject: `fix: complete debug round03 interaction requirements`
-- Corrected tag: `debug-round03-second-test-fixes-v2`
-- Tag target: `a3c9a31a877166a4d50faaebc43fd18a0c95e48f`
-- Change summary: 8 files, 689 insertions, 124 deletions
-- Verification: smoke passed; Ruff passed; pytest 123 passed, 1 skipped
-- Original tag retained unchanged for auditability.
-- User-owned `uv.lock` remained unstaged and uncommitted.
+- 合并纠正提交：`a3c9a31a877166a4d50faaebc43fd18a0c95e48f`
+- 提交主题：`fix: complete debug round03 interaction requirements`
+- 纠正 tag：`debug-round03-second-test-fixes-v2`
+- tag 指向：`a3c9a31a877166a4d50faaebc43fd18a0c95e48f`
+- 变更摘要：8 个文件，新增 689 行，删除 124 行
+- 验收：smoke 通过；Ruff 通过；pytest 123 passed、1 skipped
+- 为保证可审计性，原 tag 保持不变。
+- 用户原有 `uv.lock` 保持未暂存、未提交。
 
-- Baseline branch: `master`
-- Baseline HEAD: `0266506`
-- Round 02 commit/tag: `1608f26` / `debug-round02-tui-interaction-experience`
-- User-owned `uv.lock`: preserved, unstaged, uncommitted
+- 基线分支：`master`
+- 基线 HEAD：`0266506`
+- Round 02 commit/tag：`1608f26` / `debug-round02-tui-interaction-experience`
+- 用户原有 `uv.lock`：已保护，未暂存、未提交
 
-## Result
+## 原主提交结果
 
-- Main commit: `b108b4333319771df5afaed89eb71b0cfb6db3fc` (`fix: complete tui management and interaction flows`)
-- Tag: `debug-round03-second-test-fixes`
-- Tag target: main commit `b108b4333319771df5afaed89eb71b0cfb6db3fc`
-- Quality: smoke exit 0; Ruff exit 0; pytest exit 0 (113 passed, 1 skipped)
-- Main commit file count: 20 files, 492 insertions, 52 deletions
-- After the main commit, this Git-history file alone is updated in a documentation commit.
-- Final expected worktree: only the user's original `uv.lock` modification remains unstaged and uncommitted.
+- 主提交：`b108b4333319771df5afaed89eb71b0cfb6db3fc`（`fix: complete tui management and interaction flows`）
+- Tag：`debug-round03-second-test-fixes`
+- Tag 指向主提交：`b108b4333319771df5afaed89eb71b0cfb6db3fc`
+- 质量结果：smoke 退出码 0；Ruff 退出码 0；pytest 退出码 0（113 passed、1 skipped）
+- 主提交文件统计：20 个文件，新增 492 行，删除 52 行
+- 主提交后，仅通过文档提交补充本 Git 历史记录。
+- 预期最终工作区：只保留用户原有 `uv.lock` 修改，且未暂存、未提交。

@@ -57,7 +57,7 @@ Step 9 review basis: original requirements document `docs/需求说明文档.md`
 | Main-menu batch export | strict `parse_index_selection`; current-session export remains `/export` only | parser and screen tests | Complete |
 # Debug Round 03 traceability
 
-> Audit note: the original Debug 03 tag was incomplete. The v2 corrective candidate adds routed interaction tests for chat input erasure, feedback refresh, history/search pagination, preset CRUD, and export screen ordering.
+> 审计说明：原 Debug 03 tag 实现不完整。v2 纠正候选版本补充了聊天输入行擦除、反馈刷新、历史/搜索分页、预设 CRUD 和导出页面顺序的真实路由测试。
 
 | Requirement | Implementation | Verification |
 |---|---|---|
