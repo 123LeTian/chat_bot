@@ -759,7 +759,54 @@ def test_model_and_preset_management_layout_boundaries() -> None:
     preset_console = Console(record=True, width=100)
     render_preset_management(preset_console, user, [])
     preset_output = preset_console.export_text()
-    assert "[b] 返回主菜单\n" + "-" * 72 + "\n  ▶ 请输入操作指令：" in preset_output
+    assert preset_output.endswith("[b] 返回主菜单\n" + "-" * 72 + "\n")
+    assert "▶ 请输入操作指令：" not in preset_output
+
+
+async def test_user_switch_feedback_precedes_redrawn_management_page(app, backend) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["1", "2", "b"])
+            self.messages: list[str] = []
+
+        async def ask(self, message: str, *, multiline: bool = False) -> str:
+            del multiline
+            self.messages.append(message)
+            return next(self.answers)
+
+    original = await backend.create_user(User(username="lzh"))
+    switched = await backend.create_user(User(username="tyw"))
+    app.sync_current_user(original)
+    prompt = QueuePrompt()
+    app.prompt = prompt
+    await app._flow_user_management()
+    output = app.console.export_text()
+    feedback = "✅ 已切换到用户：tyw"
+    updated_page = "👤 用户管理\n" + "-" * 72 + "\n  [ 当前账户信息 ]\n  当前用户: tyw"
+    assert feedback in output
+    assert output.index(feedback) < output.rindex(updated_page)
+    assert app.user_manager.current_user == switched
+    assert prompt.messages.count("  ▸ 请选择功能 (1-3, b)：") == 2
+    assert output.count("▸ 请选择功能 (1-3, b)：") == 0
+
+
+async def test_delete_user_page_has_divider_before_inline_prompt(app, backend) -> None:
+    class BackPrompt:
+        messages: list[str] = []
+
+        async def ask(self, message: str, *, multiline: bool = False) -> str:
+            del multiline
+            self.messages.append(message)
+            return "b"
+
+    user = await backend.create_user(User(username="delete-owner"))
+    app.sync_current_user(user)
+    prompt = BackPrompt()
+    app.prompt = prompt
+    await app._delete_user_selection_flow()
+    output = app.console.export_text()
+    assert output.endswith("  [1] delete-owner\n" + "-" * 72 + "\n")
+    assert prompt.messages == ["  ▶ 请输入要删除的用户序号，或输入 b 返回："]
 
 
 async def test_history_first_page_is_bounded_so_header_remains_visible(

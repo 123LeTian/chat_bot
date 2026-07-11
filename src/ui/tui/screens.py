@@ -37,6 +37,12 @@ def _block(title: str, body: list[str], footer: str | None = None) -> Text:
     return Text("\n".join(lines))
 
 
+def _input_page(title: str, body: list[str]) -> Text:
+    """Render page content and the input divider; the input owner prints the prompt once."""
+    lines = [MAJOR, f"  {title}", MINOR, *[f"  {line}" if line else "" for line in body], MINOR]
+    return Text("\n".join(lines))
+
+
 def build_header(title: str, subtitle: str = "", *, style: str = "bold cyan") -> Text:
     del style
     return _block(title, [subtitle] if subtitle else [])
@@ -97,9 +103,7 @@ def render_welcome_back(
 
 
 def render_login_screen(console: Console) -> None:
-    console.print(
-        _block("👤 用户登录", ["💡 提示：已有用户直接登录，新用户名自动创建。"], "▸ 请输入用户名：")
-    )
+    console.print(_input_page("👤 用户登录", ["💡 提示：已有用户直接登录，新用户名自动创建。"]))
 
 
 def render_main_menu_screen(console: Console, user: User, session_count: int) -> None:
@@ -114,9 +118,7 @@ def render_main_menu_screen(console: Console, user: User, session_count: int) ->
         "[7] 👤 用户管理       - 切换、创建或删除用户",
         "[q] 🚪 退出程序",
     ]
-    console.print(
-        _block(f"☰ 主菜单（当前用户：{user.username}）", items, "▸ 请选择功能 (1-7, q)：")
-    )
+    console.print(_input_page(f"☰ 主菜单（当前用户：{user.username}）", items))
 
 
 def render_model_selection(
@@ -126,9 +128,7 @@ def render_model_selection(
         f"[{i}] {name}{'  - 默认' if name == default_model else ''}"
         for i, name in enumerate(models, 1)
     ]
-    console.print(
-        _block(title or "🤖 新建聊天 · 1/2 选择模型", rows, "▸ 输入序号选择模型，或输入 b 返回：")
-    )
+    console.print(_input_page(title or "🤖 新建聊天 · 1/2 选择模型", rows))
 
 
 def render_preset_selection(
@@ -142,11 +142,7 @@ def render_preset_selection(
     rows = [f"已选模型：{model_name}", ""] if show_selected_model else []
     rows.append("[0] 不使用预设  - 直接开始普通对话")
     rows.extend(f"[{i}] {p.name}  - {p.description}" for i, p in enumerate(presets, 1))
-    console.print(
-        _block(
-            title or "🎭 新建聊天 · 2/2 选择会话预设", rows, "▸ 输入序号选择预设，或输入 b 返回："
-        )
-    )
+    console.print(_input_page(title or "🎭 新建聊天 · 2/2 选择会话预设", rows))
 
 
 def render_chat_header(
@@ -298,7 +294,7 @@ def render_model_config(
     builtins = [model for model in (models or []) if model.is_builtin]
     custom = [model for model in (models or []) if not model.is_builtin]
     console.print(
-        _block(
+        _input_page(
             f"⚙️ 模型管理（当前用户：{user.username}）",
             [
                 "[ 系统内置 · 只读 ]",
@@ -314,17 +310,15 @@ def render_model_config(
                 "[s] 设为默认模型  [t] 测试模型连接",
                 "[b] 返回",
             ],
-            "▸ 请选择功能：",
         )
     )
 
 
 def render_system_settings(console: Console) -> None:
     console.print(
-        _block(
+        _input_page(
             "🎭 会话预设管理",
             ["[c] 查看预设", "[a] 新增预设", "[e] 编辑预设", "[d] 删除预设", "[b] 返回"],
-            "▸ 请选择功能：",
         )
     )
 
@@ -357,10 +351,9 @@ def render_preset_management(console: Console, user: User, presets: list[Preset]
         ]
     )
     console.print(
-        _block(
+        _input_page(
             f"🎭 会话预设管理（当前用户：{user.username}）",
             rows,
-            "▶ 请输入操作指令：",
         )
     )
 
@@ -415,7 +408,7 @@ def render_export_menu(console: Console) -> None:
 
 def render_user_management(console: Console, user: User, session_count: int) -> None:
     console.print(
-        _block(
+        _input_page(
             "👤 用户管理",
             [
                 "[ 当前账户信息 ]",
@@ -427,18 +420,17 @@ def render_user_management(console: Console, user: User, session_count: int) -> 
                 "[3] 删除用户",
                 "[b] 返回",
             ],
-            "▸ 请选择功能 (1-3, b)：",
         )
     )
 
 
 def render_user_switch(console: Console, users: list[User]) -> None:
     rows = [f"[{i}] {u.username}\n    默认模型: {u.default_model}" for i, u in enumerate(users, 1)]
-    console.print(_block("🔄 切换用户", rows, "▸ 输入序号切换，或输入 b 返回："))
+    console.print(_input_page("🔄 切换用户", rows))
 
 
 def render_rename_session_prompt(console: Console, session: Session) -> None:
-    console.print(_block("✏️ 重命名会话", [f"当前标题: {session.title}"], "▶ 请输入新标题："))
+    console.print(_input_page("✏️ 重命名会话", [f"当前标题: {session.title}"]))
 
 
 def render_delete_session_confirm(
@@ -454,13 +446,13 @@ def render_delete_session_confirm(
 
 def render_delete_user_confirm(console: Console, user: User) -> None:
     console.print(
-        _block(
+        _input_page(
             "⚠️ 删除用户确认",
             [
                 f"即将删除用户: {user.username}",
                 "此操作会删除该用户的全部会话、消息和个人设置，且无法恢复。",
+                f"输入大写 DELETE {user.username.upper()} 确认，直接回车取消。",
             ],
-            f"▸ 输入大写 DELETE {user.username.upper()} 确认，直接回车取消：",
         )
     )
 
@@ -476,7 +468,7 @@ def render_help_panel(console: Console) -> None:
         "/export   - 导出当前会话",
         "/quit     - 退出程序",
     ]
-    console.print(_block("🛠️ 可用命令", rows, "▸ 请输入命令，或输入 b 返回："))
+    console.print(_input_page("🛠️ 可用命令", rows))
 
 
 def format_preset_name(preset: Preset | None) -> str:

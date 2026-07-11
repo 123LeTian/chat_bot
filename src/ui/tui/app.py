@@ -1058,7 +1058,9 @@ class TUIApplication(UIProtocol):
             if choice == "back":
                 return
             if choice == "choose":
-                await self._switch_user_flow()
+                switched = await self._switch_user_flow()
+                if switched:
+                    feedback = f"已切换到用户：{switched.username}"
             elif choice == "create":
                 created = await self._create_user_without_switch_flow()
                 if created:
@@ -1073,27 +1075,27 @@ class TUIApplication(UIProtocol):
             else:
                 self.console.print(build_error_panel("无效选项。"))
 
-    async def _switch_user_flow(self) -> None:
+    async def _switch_user_flow(self) -> User | None:
         users = await self.user_manager.list_users()
         if not users:
             self.console.print(build_info_panel("没有其他用户。"))
-            return
+            return None
 
         self.screen.begin_screen()
         render_user_switch(self.console, users)
         choice = (await self.prompt_once("  ▸ 输入序号切换，或输入 b 返回：")).strip()
 
         if choice.lower() == "b":
-            return
+            return None
 
         user = select_by_index_or_id(users, choice, id_attr="username")
         if user is None:
             self.console.print(build_error_panel("没有找到对应用户。"))
-            return
+            return None
 
         selected = await self.user_manager.switch_user(user.username)
         self.sync_current_user(selected)
-        self.console.print(build_success_panel(f"已切换到用户：{selected.username}"))
+        return selected
 
     async def _create_user_without_switch_flow(self) -> User | None:
         self.screen.begin_screen()
@@ -1114,6 +1116,7 @@ class TUIApplication(UIProtocol):
         self.console.print("-" * 72)
         for index, user in enumerate(users, 1):
             self.console.print(f"  [{index}] {user.username}")
+        self.console.print("-" * 72)
         raw = (await self.prompt_once("  ▶ 请输入要删除的用户序号，或输入 b 返回：")).strip()
         if raw.lower() == "b":
             return None, False
