@@ -89,13 +89,13 @@ Step 9 review basis: original requirements document `docs/需求说明文档.md`
 | D1-D3 完整模型配置与密钥安全 | `ModelManager` 校验 URL/环境变量名；原子更新 dotenv、覆盖确认、失败回滚；JSON 只保存环境变量名 | `test_custom_model_validation_and_atomic_dotenv_update`、CRUD 测试 | Tested |
 | D4-D5 真实客户端与连接测试 | `ModelClientFactory` 为内置 mock 或逐模型 `ChatOpenAI` 构造；新建/切换/恢复和测试连接复用此链路 | `test_model_client_factory_builds_custom_client_and_never_falls_back`、模型切换与恢复测试 | Tested |
 
-## Debug Round 06：第五次人工测试交互修复
+## 调试第 06 轮：第五次人工测试交互修复
 
 | 问题 | 运行时实现 | 回归证据 | 状态 |
 |---|---|---|---|
-| 1 默认模型/预设 | 选择 flow 与 `PresetManager.set/get_user_default` | 默认标识、Enter、重载/删除回退测试 | Tested |
-| 2 Rich 反馈颜色 | `screens.render_flash` | Rich/TUI 回归 | Tested |
-| 3 聊天空输入 | `_run_chat_loop` 早期校验/整页重绘 | `test_real_chat_loop_rejects_two_blank_turns_then_sends_once` | Tested |
-| 4 敏感表单 | Key prompt 前验证 URL/变量名 | 模型校验与无同步 input 测试 | Tested |
-| 5 dotenv 初始化 | `_ensure_dotenv_structure` 原子补缺 | `test_dotenv_is_created_from_template_and_custom_key_is_added` | Tested |
-| 6 连接失败 | `test_connection` 受控返回 | `test_connection_probe_exceptions_are_controlled` | Tested |
+| 1 默认模型/预设 | 选择流程与 `PresetManager.set/get_user_default` | 默认标识、回车选择、重载/删除回退测试 | 已测试 |
+| 2 Rich 反馈颜色 | `screens.render_flash` | Rich 终端界面回归 | 已测试 |
+| 3 聊天空输入 | `_run_chat_loop` 早期校验/整页重绘 | `test_real_chat_loop_rejects_two_blank_turns_then_sends_once` | 已测试 |
+| 4 敏感表单 | 密钥输入提示前验证 URL/变量名 | 模型校验与无同步输入测试 | 已测试 |
+| 5 环境文件初始化 | `_ensure_dotenv_structure` 原子补缺 | `test_dotenv_is_created_from_template_and_custom_key_is_added` | 已测试 |
+| 6 连接失败 | `test_connection` 受控返回 | `test_connection_probe_exceptions_are_controlled` | 已测试 |
