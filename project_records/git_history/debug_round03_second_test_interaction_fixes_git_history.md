@@ -6,6 +6,17 @@
 
 The history is intentionally not rewritten to claim that the corrections were completed in one pass.
 
+### Corrective v2 result
+
+- Consolidated corrective commit: `a3c9a31a877166a4d50faaebc43fd18a0c95e48f`
+- Commit subject: `fix: complete debug round03 interaction requirements`
+- Corrected tag: `debug-round03-second-test-fixes-v2`
+- Tag target: `a3c9a31a877166a4d50faaebc43fd18a0c95e48f`
+- Change summary: 8 files, 689 insertions, 124 deletions
+- Verification: smoke passed; Ruff passed; pytest 123 passed, 1 skipped
+- Original tag retained unchanged for auditability.
+- User-owned `uv.lock` remained unstaged and uncommitted.
+
 - Baseline branch: `master`
 - Baseline HEAD: `0266506`
 - Round 02 commit/tag: `1608f26` / `debug-round02-tui-interaction-experience`
