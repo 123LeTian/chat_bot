@@ -9,7 +9,6 @@ from rich.console import Console
 
 from src.core.chat_engine import ChatStreamEvent
 from src.models.schemas import TokenStats
-from src.ui.tui.widgets import format_token_usage
 
 
 @dataclass(frozen=True)
@@ -32,8 +31,6 @@ async def render_chat_stream(
     model_name: str | None = None
 
     console.print("  [ AI ]")
-    console.print("  正在思考...", end="\r")
-
     async for event in events:
         model_name = event.model_name or model_name
         if event.type == "chunk":
@@ -46,7 +43,6 @@ async def render_chat_stream(
                 console.print(event.content, end="", highlight=False)
 
     console.print()
-    console.print(format_token_usage(token_stats), style="dim")
     return StreamRenderResult(
         content="".join(chunks),
         token_stats=token_stats,

@@ -14,6 +14,7 @@ structured JSON logging, and reserved extension interfaces for future features.
 - Streaming chat responses through LangChain-style `astream`.
 - Mock LLM mode for tests and teaching without API keys.
 - Runtime model switching with `Session.model_name` persistence and preserved history.
+- Single-owner TUI prompts, two-stage history actions, standalone chat help, and batch history export selection.
 - SQLite, file, and MySQL storage backend implementations.
 - Search across the current user's historical messages.
 - Markdown export under `data/users/{username}/exports/`.

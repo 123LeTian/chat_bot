@@ -45,3 +45,13 @@ Step 9 review basis: original requirements document `docs/需求说明文档.md`
 | Centralized menu-page clear semantics with ANSI disabled in tests | `src/ui/tui/router.py`, `src/ui/tui/app.py` | `tests/test_tui_logic.py::test_screen_controller_records_clear_without_ansi` | Tested |
 | Two-step model/preset selection and centralized chat-command parsing | `src/ui/tui/app.py`, `src/ui/tui/commands.py` | `tests/test_tui_logic.py` | Tested |
 | Continuous chat streaming and user-message-before-LLM persistence | `src/ui/tui/chat_view.py`, `src/ui/tui/app.py` | `tests/test_tui_logic.py`, `tests/test_integration_flow.py` | Tested |
+## Debug Round 02: TUI interaction experience
+
+| Requirement | Implementation | Verification | Status |
+|---|---|---|---|
+| One visible prompt per primary input point | `TUIApplication.prompt_once`, screen-owned footer prompts | `tests/test_tui_logic.py` | Complete |
+| Startup status precedes real user lookup | `_run_welcome_flow` renders then calls `UserManager.list_users` | smoke/full regression | Complete |
+| Two-stage history operations | `_flow_history_sessions` supports `l/r/d` then index; compound legacy input remains | TUI logic tests | Complete |
+| One user/AI/token rendering path | `screens.render_user_bubble`, `chat_view.render_chat_stream`, app-level persisted totals | captured renderer tests | Complete |
+| Standalone chat help lifecycle | `_run_help_page` clears and restores chat header | TUI logic/full regression | Complete |
+| Main-menu batch export | strict `parse_index_selection`; current-session export remains `/export` only | parser and screen tests | Complete |

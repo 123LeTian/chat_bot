@@ -44,9 +44,8 @@ USER_MENU_COMMANDS: dict[str, str] = {
 }
 
 EXPORT_MENU_COMMANDS: dict[str, str] = {
-    "1": "current",
-    "2": "from_history",
-    "3": "all",
+    "1": "from_history",
+    "2": "all",
     "b": "back",
 }
 

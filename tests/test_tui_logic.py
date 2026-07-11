@@ -143,7 +143,7 @@ async def test_render_chat_stream_consumes_chat_stream_event_protocol() -> None:
 
     assert result.content == "你好"
     assert result.token_stats is not None
-    assert "本轮 token" in console.export_text()
+    assert "本轮 token" not in console.export_text()
 
 
 async def test_menu_route_does_not_block_event_loop(app: TUIApplication) -> None:
@@ -457,9 +457,30 @@ def test_screen_controller_records_clear_without_ansi() -> None:
 def test_export_menu_routes() -> None:
     from src.ui.tui.menu_view import route_export_menu_command
 
-    assert route_export_menu_command("1") == "current"
+    assert route_export_menu_command("1") == "from_history"
     assert route_export_menu_command("b") == "back"
     assert route_export_menu_command("x") == "unknown"
+
+
+def test_export_multi_selection_parser_is_stable_and_strict() -> None:
+    from src.ui.tui.app import parse_index_selection
+
+    assert parse_index_selection("1,3 2-4 1", 5) == [0, 2, 1, 3]
+    with pytest.raises(ValueError, match="超出范围"):
+        parse_index_selection("1,6", 5)
+
+
+def test_history_and_export_show_canonical_actions() -> None:
+    from src.ui.tui.screens import render_export_menu, render_history_sessions
+
+    console = Console(record=True, width=100)
+    render_history_sessions(console, [], User(username="test"))
+    render_export_menu(console)
+    output = console.export_text()
+    assert "[l] 加载对话" in output
+    assert "[r] 重命名" in output
+    assert "[d] 删除" in output
+    assert "导出当前会话" not in output
 
 
 # ── 新增：用户流程测试 ──────────────────────────────────────

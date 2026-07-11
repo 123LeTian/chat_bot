@@ -118,8 +118,19 @@ class TUIApplication(UIProtocol):
         self.screen.begin_screen()
         render_welcome_banner(self.console)
 
-        # 尝试恢复或创建用户
-        if self.user_manager.current_user is not None:
+        # The status banner must be visible before the real storage query.
+        try:
+            users = await self.user_manager.list_users()
+        except Exception as exc:
+            self.console.print(build_error_panel(f"用户状态检查失败：{exc}"))
+            return
+        current = self.user_manager.current_user
+        if current is not None and any(user.id == current.id for user in users):
+            self.sync_current_user(current)
+            await self._show_welcome_back()
+        elif users:
+            restored = await self.user_manager.switch_user(users[0].username)
+            self.sync_current_user(restored)
             await self._show_welcome_back()
         else:
             await self._run_login_flow()
@@ -148,7 +159,7 @@ class TUIApplication(UIProtocol):
         """登录 / 创建用户流程。"""
         self.screen.begin_screen()
         render_login_screen(self.console)
-        username = (await self.safe_prompt("用户名：")).strip()
+        username = (await self.prompt_once()).strip()
 
         if not username:
             self.console.print(build_error_panel("用户名不能为空。"))
@@ -192,7 +203,7 @@ class TUIApplication(UIProtocol):
             self.screen.begin_screen()
             render_main_menu_screen(self.console, user, len(sessions))
 
-            command = await self.safe_prompt("请选择：")
+            command = await self.prompt_once()
             action = route_main_menu_command(command)
 
             if action == "unknown":
@@ -244,7 +255,6 @@ class TUIApplication(UIProtocol):
             model_name=model_name,
             preset_id=preset.id if preset is not None else None,
         )
-        self.console.print(build_success_panel(f"已创建会话：{session.title}"))
         self._current_session = session
 
         # 4. 进入聊天
@@ -257,7 +267,7 @@ class TUIApplication(UIProtocol):
         while True:
             self.screen.begin_screen()
             render_model_selection(self.console, models, default_model)
-            choice = (await self.safe_prompt("选择模型：")).strip()
+            choice = (await self.prompt_once()).strip()
 
             if choice.lower() == "b":
                 return None
@@ -283,7 +293,7 @@ class TUIApplication(UIProtocol):
         while True:
             self.screen.begin_screen()
             render_preset_selection(self.console, presets, model_name)
-            choice = (await self.safe_prompt("选择预设：")).strip()
+            choice = (await self.prompt_once()).strip()
 
             if choice.lower() == "b":
                 return ...
@@ -305,11 +315,14 @@ class TUIApplication(UIProtocol):
         user = self.user_manager.require_current_user()
         self._current_session = session
 
-        # 展示历史消息
+        self.screen.begin_screen()
+        render_chat_header(self.console, session, user, preset)
+        # Existing conversations restore a bounded recent context once.
         messages = await self.session_manager.list_messages(session.id)
+        if not messages:
+            self.console.print(build_success_panel(f"已创建会话：{session.title}"))
         if messages:
-            render_chat_header(self.console, session, user, preset)
-            for msg in messages:
+            for msg in messages[-10:]:
                 if msg.role == "human":
                     render_user_bubble(self.console, msg.content)
                 elif msg.role == "ai":
@@ -318,7 +331,7 @@ class TUIApplication(UIProtocol):
         while self.running:
             render_chat_commands_bar(self.console)
             try:
-                user_input = await self.safe_prompt("你：")
+                user_input = await self.prompt_once()
             except (KeyboardInterrupt, EOFError):
                 self.console.print("\n已退出聊天。", style="yellow")
                 self._current_session = None
@@ -395,15 +408,39 @@ class TUIApplication(UIProtocol):
             return "exit_app"
 
         if name == "help":
-            render_help_panel(self.console)
+            await self._run_help_page(session, preset)
             return None
 
         self.console.print(build_error_panel(f"未知命令：/{name}，输入 /help 查看帮助"))
         return None
 
+    async def _run_help_page(self, session: Session, preset: Preset | None) -> None:
+        """Show help as an independent page and restore a stable chat view."""
+        self.screen.begin_screen()
+        render_help_panel(self.console)
+        while True:
+            value = (await self.prompt_once()).strip()
+            if value.lower() == "b":
+                break
+            command = parse_chat_command(value)
+            if command is None:
+                self.console.print(build_error_panel("请输入帮助页中的命令，或输入 b 返回。"))
+                continue
+            if command.name == "help":  # type: ignore[attr-defined]
+                continue
+            await self._handle_chat_command(command, session, preset)
+            break
+        self.screen.begin_screen()
+        render_chat_header(
+            self.console,
+            self._current_session or session,
+            self.user_manager.require_current_user(),
+            preset,
+        )
+
     async def _rename_current_session(self, session: Session) -> None:
         render_rename_session_prompt(self.console, session)
-        new_title = (await self.safe_prompt("新标题：")).strip()
+        new_title = (await self.prompt_once()).strip()
         if not new_title:
             self.console.print(build_info_panel("已取消重命名。"))
             return
@@ -422,7 +459,8 @@ class TUIApplication(UIProtocol):
 
     async def _switch_model_in_chat(self, session: Session, model_name: str) -> None:
         if not model_name:
-            model_name = (await self.safe_prompt("输入模型名称：")).strip()
+            selected = await self._flow_select_model(session.model_name)
+            model_name = selected or ""
         if not model_name:
             self.console.print(build_error_panel("模型名称不能为空。"))
             return
@@ -486,10 +524,25 @@ class TUIApplication(UIProtocol):
 
             self.screen.begin_screen()
             render_history_sessions(self.console, sessions, user, presets_map)
-            choice = (await self.safe_prompt("操作：")).strip()
+            choice = (await self.prompt_once()).strip()
 
             if choice.lower() == "b":
                 return
+
+            if choice.lower() in {"l", "r", "d"}:
+                labels = {"l": "加载", "r": "重命名", "d": "删除"}
+                index = (
+                    await self.prompt_once(
+                        f"  ▸ 请输入要{labels[choice.lower()]}的会话序号："
+                    )
+                ).strip()
+                if choice.lower() == "l":
+                    await self._load_session_by_index(sessions, index)
+                elif choice.lower() == "r":
+                    await self._rename_session_by_index(sessions, index)
+                else:
+                    await self._delete_session_by_index(sessions, index)
+                continue
 
             # d <序号> 删除
             if choice.lower().startswith("d "):
@@ -509,11 +562,16 @@ class TUIApplication(UIProtocol):
             self.console.print(build_error_panel(f"无效操作：{choice}"))
 
     async def _load_session_by_index(self, sessions: list[Session], choice: str) -> None:
+        if not choice.isdigit():
+            self.console.print(build_error_panel("请输入有效序号。"))
+            return
         index = int(choice) - 1
         if 0 <= index < len(sessions):
             session = sessions[index]
             preset = await self.preset_manager.resolve_preset(session.preset_id)
             await self._run_chat_loop(session, preset)
+        else:
+            self.console.print(build_error_panel("序号超出范围。"))
 
     async def _delete_session_by_index(self, sessions: list[Session], choice: str) -> None:
         if not choice.isdigit():
@@ -532,7 +590,7 @@ class TUIApplication(UIProtocol):
                 preset_name = format_preset_name(preset)
 
         render_delete_session_confirm(self.console, session, preset_name)
-        confirm = (await self.safe_prompt("确认：")).strip()
+        confirm = (await self.prompt_once()).strip()
 
         if confirm != "DELETE":
             self.console.print(build_info_panel("已取消删除。"))
@@ -555,7 +613,7 @@ class TUIApplication(UIProtocol):
 
         session = sessions[index]
         render_rename_session_prompt(self.console, session)
-        new_title = (await self.safe_prompt("新标题：")).strip()
+        new_title = (await self.prompt_once()).strip()
         if not new_title:
             self.console.print(build_info_panel("已取消重命名。"))
             return
@@ -567,9 +625,10 @@ class TUIApplication(UIProtocol):
 
     async def _flow_search_messages(self) -> None:
         """搜索消息流程。"""
+        self.screen.begin_screen()
         render_search_prompt(self.console)
-        keyword = (await self.safe_prompt("关键词：")).strip()
-        if not keyword:
+        keyword = (await self.prompt_once()).strip()
+        if not keyword or keyword.lower() == "b":
             return
 
         results = await self.session_manager.search_messages(keyword)
@@ -579,7 +638,7 @@ class TUIApplication(UIProtocol):
             await self.safe_prompt("按 Enter 返回：")
             return
 
-        choice = (await self.safe_prompt("输入序号加载会话（b 返回）：")).strip()
+        choice = (await self.prompt_once()).strip()
         if choice.lower() == "b":
             return
 
@@ -604,7 +663,7 @@ class TUIApplication(UIProtocol):
 
         while True:
             render_model_config(self.console, user, default_preset_name)
-            choice = (await self.safe_prompt("模型配置：")).strip()
+            choice = (await self.prompt_once()).strip()
 
             if choice == "b":
                 return
@@ -673,13 +732,11 @@ class TUIApplication(UIProtocol):
         """导出会话流程。"""
         while True:
             render_export_menu(self.console)
-            choice = route_export_menu_command(await self.safe_prompt("导出："))
+            choice = route_export_menu_command(await self.prompt_once())
 
             if choice == "back":
                 return
-            if choice == "current":
-                await self._export_current()
-            elif choice == "from_history":
+            if choice == "from_history":
                 await self._export_from_history()
             elif choice == "all":
                 await self._export_all()
@@ -697,14 +754,23 @@ class TUIApplication(UIProtocol):
             self.console.print(build_error_panel(f"导出失败：{exc}"))
 
     async def _export_from_history(self) -> None:
-        session = await self.choose_session()
-        if session is None:
+        sessions = await self.session_manager.list_sessions()
+        if not sessions:
+            self.console.print(build_info_panel("暂无可导出的会话。"))
+            return
+        self.console.print(build_sessions_table(sessions))
+        raw = await self.prompt_once("  ▸ 输入一个或多个会话序号（如 1,3,5 或 2-4），或 b 返回：")
+        if raw.strip().lower() == "b":
             return
         try:
-            path = await self.session_manager.export_session_markdown(session.id)
-            self.console.print(build_success_panel(f"导出成功\n路径：{path}"))
-        except Exception as exc:
-            self.console.print(build_error_panel(f"导出失败：{exc}"))
+            indexes = parse_index_selection(raw, len(sessions))
+        except ValueError as exc:
+            self.console.print(build_error_panel(str(exc)))
+            return
+        paths = []
+        for index in indexes:
+            paths.append(await self.session_manager.export_session_markdown(sessions[index].id))
+        self.console.print(build_success_panel(f"已导出 {len(paths)} 个会话。"))
 
     async def _export_all(self) -> None:
         sessions = await self.session_manager.list_sessions()
@@ -730,8 +796,9 @@ class TUIApplication(UIProtocol):
             user = self.user_manager.require_current_user()
             sessions = await self.session_manager.list_sessions()
 
+            self.screen.begin_screen()
             render_user_management(self.console, user, len(sessions))
-            choice = route_user_menu_command(await self.safe_prompt("用户管理："))
+            choice = route_user_menu_command(await self.prompt_once())
 
             if choice == "back":
                 return
@@ -751,7 +818,7 @@ class TUIApplication(UIProtocol):
             return
 
         render_user_switch(self.console, users)
-        choice = (await self.safe_prompt("选择：")).strip()
+        choice = (await self.prompt_once()).strip()
 
         if choice.lower() == "b":
             return
@@ -1062,6 +1129,10 @@ class TUIApplication(UIProtocol):
             await self.show_error(f"读取输入失败：{exc}")
             return ""
 
+    async def prompt_once(self, text: str = "", *, multiline: bool = False) -> str:
+        """Read one value while keeping visible prompt ownership in exactly one place."""
+        return await self.safe_prompt(text, multiline=multiline)
+
     def sync_current_user(self, user: User | None) -> None:
         self.user_manager.current_user = user
         self.preset_manager.set_current_user(user)
@@ -1097,6 +1168,34 @@ def available_models(config: Mapping[str, Any], default_model: str) -> list[str]
     if default_model not in clean_names:
         clean_names.insert(0, default_model)
     return clean_names or [default_model]
+
+
+def parse_index_selection(raw: str, size: int) -> list[int]:
+    """Parse stable, deduplicated 1-based indexes and inclusive ranges."""
+    normalized = raw.replace(",", " ").strip()
+    if not normalized:
+        raise ValueError("请至少输入一个会话序号。")
+    selected: list[int] = []
+    for part in normalized.split():
+        if "-" in part:
+            bounds = part.split("-", 1)
+            if len(bounds) != 2 or not all(item.isdigit() for item in bounds):
+                raise ValueError(f"无效范围：{part}")
+            start, end = map(int, bounds)
+            if start > end:
+                raise ValueError(f"范围起点不能大于终点：{part}")
+            values = range(start, end + 1)
+        elif part.isdigit():
+            values = [int(part)]
+        else:
+            raise ValueError(f"无效序号：{part}")
+        for value in values:
+            if value < 1 or value > size:
+                raise ValueError(f"序号超出范围：{value}")
+            index = value - 1
+            if index not in selected:
+                selected.append(index)
+    return selected
 
 
 def _prompt_tokens(stats: TokenStats | None) -> int:

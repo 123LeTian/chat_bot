@@ -30,16 +30,16 @@ class FlashMessage:
     text: str
 
 
-def _block(title: str, body: list[str], footer: str | None = None) -> str:
+def _block(title: str, body: list[str], footer: str | None = None) -> Text:
     lines = [MAJOR, f"  {title}", MINOR, *[f"  {line}" if line else "" for line in body]]
     if footer is not None:
         lines.extend([MINOR, f"  {footer}"])
-    return "\n".join(lines)
+    return Text("\n".join(lines))
 
 
 def build_header(title: str, subtitle: str = "", *, style: str = "bold cyan") -> Text:
     del style
-    return Text(_block(title, [subtitle] if subtitle else []))
+    return _block(title, [subtitle] if subtitle else [])
 
 
 def build_error_panel(message: str) -> Text:
@@ -204,13 +204,20 @@ def render_history_sessions(
         _block(
             f"🕘 历史会话（当前用户：{user.username}）",
             rows or ["暂无数据。"],
-            "序号 加载 · r <序号> 重命名 · d <序号> 删除 · b 返回",
+            "[l] 加载对话  [r] 重命名  [d] 删除  [b] 返回主菜单\n"
+            "  ▸ 请输入操作指令：",
         )
     )
 
 
 def render_search_prompt(console: Console) -> None:
-    console.print(_block("🔍 搜索消息", ["搜索范围：当前用户的全部历史消息"], "▸ 请输入关键词："))
+    console.print(
+        _block(
+            "🔍 搜索消息",
+            ["搜索范围：当前用户的全部历史消息"],
+            "▸ 请输入关键词，或输入 b 返回：",
+        )
+    )
 
 
 def render_search_results(console: Console, results: list[SearchResult]) -> None:
@@ -223,7 +230,13 @@ def render_search_results(console: Console, results: list[SearchResult]) -> None
                 "",
             ]
         )
-    console.print(_block("🔍 搜索结果", rows or ["暂无匹配结果。"], "输入序号加载会话，或 b 返回"))
+    console.print(
+        _block(
+            "🔍 搜索结果",
+            rows or ["暂无匹配结果。"],
+            "▸ 输入序号加载会话，或输入 b 返回：",
+        )
+    )
 
 
 def render_model_config(console: Console, user: User, default_preset_name: str) -> None:
@@ -260,8 +273,8 @@ def render_export_menu(console: Console) -> None:
     console.print(
         _block(
             "📤 导出会话",
-            ["[1] 导出当前会话", "[2] 从历史会话选择导出", "[3] 导出当前用户全部会话", "[b] 返回"],
-            "▸ 请选择导出方式 (1-3, b)：",
+            ["[1] 从历史会话选择导出", "[2] 导出当前用户全部会话", "[b] 返回主菜单"],
+            "▸ 请选择导出方式 (1-2, b)：",
         )
     )
 
