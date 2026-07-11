@@ -1210,3 +1210,39 @@ def test_selection_renderers_use_bracketed_default_markers() -> None:
     assert "mock-chat  [默认]" in output
     assert "默认测试" in output and output.count("[默认]") == 2
     assert "- 默认" not in output
+
+async def test_model_connection_failure_is_red_error_not_green_success(
+    app: TUIApplication, backend: SQLiteBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["t", "1", "b"])
+
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            del multiline
+            return next(self.answers)
+
+    async def failed_connection(_model_id: str, probe=None) -> bool:
+        del probe
+        return False
+
+    user = await backend.create_user(User(username="connection-failure-user"))
+    app.sync_current_user(user)
+    app.prompt = QueuePrompt()
+    rendered_levels = []
+    from src.ui.tui.screens import render_flash as real_render_flash
+
+    def recording_render_flash(console, flash) -> None:
+        if flash is not None:
+            rendered_levels.append(flash.level)
+        real_render_flash(console, flash)
+
+    monkeypatch.setattr(app.model_manager, "test_connection", failed_connection)
+    monkeypatch.setattr("src.ui.tui.app.render_flash", recording_render_flash)
+
+    await app._flow_model_config()
+
+    output = app.console.export_text()
+    assert output.count("错误：无法连接该模型") == 1
+    assert "✅ 模型连接测试失败" not in output
+    assert [level.value for level in rendered_levels] == ["error"]

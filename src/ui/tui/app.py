@@ -964,7 +964,7 @@ class TUIApplication(UIProtocol):
                         if ok:
                             feedback = "模型连接测试成功"
                         else:
-                            feedback = "模型连接测试失败"
+                            self._flash(FlashLevel.ERROR, "错误：无法连接该模型")
                     elif choice == "d":
                         confirm = (await self.prompt_once("  ▸ 输入大写 DELETE 确认：")).strip()
                         if confirm == "DELETE":
