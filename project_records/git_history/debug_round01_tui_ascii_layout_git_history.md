@@ -10,4 +10,31 @@
 
 ## Debug Round 01 commit
 
-The main commit hash, tag, included files, final quality summary, and final status are added after the commit is created. If needed, that metadata-only update will be committed separately, without feature changes.
+- Main commit: `10b190f feat: apply ascii horizontal tui layout`
+- Tag: `debug-round01-tui-ascii-layout`
+- Tag target: the main feature commit `10b190f`
+- Metadata supplement: required because the main commit hash did not exist when this record was first committed; the supplement contains only this Git History file.
+
+## Files in the main commit
+
+- TUI: `src/ui/tui/__init__.py`, `app.py`, `chat_view.py`, `menu_view.py`, `widgets.py`, `commands.py`, `router.py`, `screens.py`
+- Tests: `tests/test_tui_logic.py`
+- Documentation: `docs/requirements_traceability_matrix.md`
+- Records: Debug Round 01 prompt, session log, quality output, and this Git History file
+
+## Quality summary
+
+```text
+uv run python -m src.main --smoke
+Smoke check passed: project scaffold is ready.
+
+uv run ruff check .
+All checks passed!
+
+uv run pytest -q
+109 passed, 1 skipped in 7.50s
+```
+
+## Status after main commit
+
+The only expected change before the supplemental record commit was this Git History metadata update. Final status is verified after the supplemental commit.
