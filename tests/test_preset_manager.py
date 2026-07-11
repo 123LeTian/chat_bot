@@ -119,3 +119,20 @@ async def test_custom_presets_are_isolated_between_users(backend, presets_file) 
 
     with pytest.raises(ValueError, match="其他用户"):
         await manager.edit_custom_preset(alice_preset.id, name="越权")
+
+async def test_default_preset_persists_and_deleted_default_falls_back(
+    backend, presets_file
+) -> None:
+    user = await UserManager(backend).create_user("default-preset-user")
+    manager = PresetManager(backend, {"presets_path": str(presets_file)})
+    manager.set_current_user(user)
+    preset = await manager.create_custom_preset("custom-default", "system")
+
+    await manager.set_user_default(preset.id)
+    reloaded_user = await backend.get_user_by_id(user.id)
+    reloaded = PresetManager(backend, {"presets_path": str(presets_file)})
+    reloaded.set_current_user(reloaded_user)
+    assert (await reloaded.get_user_default()).id == preset.id
+
+    await reloaded.delete_custom_preset(preset.id, confirm=True)
+    assert await reloaded.get_user_default() is None

@@ -29,6 +29,12 @@ class ModelManager:
         self.dotenv_path = Path(str(dotenv_config))
         if not self.dotenv_path.is_absolute():
             self.dotenv_path = Path(__file__).resolve().parents[2] / self.dotenv_path
+        template_config = self.config.get("dotenv_template_path", ".env.example")
+        self.dotenv_template_path = Path(str(template_config))
+        if not self.dotenv_template_path.is_absolute():
+            self.dotenv_template_path = (
+                Path(__file__).resolve().parents[2] / self.dotenv_template_path
+            )
 
     def set_current_user(self, user_id: str | None) -> None:
         self.current_user_id = user_id
@@ -108,7 +114,10 @@ class ModelManager:
         secret = os.environ.get(model.api_key_env_name) if model.api_key_env_name else None
         if probe is None:
             return model.is_builtin and model.model_name == "mock-chat"
-        return bool(await probe(model, secret))
+        try:
+            return bool(await probe(model, secret))
+        except Exception:
+            return False
 
     async def save_model_with_secret(
         self,
@@ -133,6 +142,7 @@ class ModelManager:
             raise ValueError("API Key 环境变量名格式无效")
         if not secret.strip():
             raise ValueError("API Key 不能为空")
+        self._ensure_dotenv_structure()
         lines = (
             self.dotenv_path.read_text(encoding="utf-8").splitlines(keepends=True)
             if self.dotenv_path.exists()
@@ -161,6 +171,43 @@ class ModelManager:
             if temporary.exists():
                 temporary.unlink()
         os.environ[env_name] = secret
+
+    def _ensure_dotenv_structure(self) -> None:
+        if not self.dotenv_template_path.exists():
+            if self.dotenv_path.exists():
+                return
+            raise ValueError("缺少 .env.example，无法安全初始化本地 .env")
+        template_lines = self.dotenv_template_path.read_text(encoding="utf-8").splitlines(
+            keepends=True
+        )
+        if not self.dotenv_path.exists():
+            lines = template_lines
+        else:
+            lines = self.dotenv_path.read_text(encoding="utf-8").splitlines(keepends=True)
+            existing = {
+                match.group(1)
+                for line in lines
+                if (match := re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=", line))
+            }
+            missing = [
+                line
+                for line in template_lines
+                if (match := re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=", line))
+                and match.group(1) not in existing
+            ]
+            if not missing:
+                return
+            if lines and not lines[-1].endswith(("\n", "\r")):
+                lines[-1] += "\n"
+            lines.extend(missing)
+        self.dotenv_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.dotenv_path.with_suffix(self.dotenv_path.suffix + ".tmp")
+        try:
+            temporary.write_text("".join(lines), encoding="utf-8")
+            os.replace(temporary, self.dotenv_path)
+        finally:
+            if temporary.exists():
+                temporary.unlink()
 
     def _read_dotenv_value(self, env_name: str) -> str | None:
         if not self.dotenv_path.exists():

@@ -140,3 +140,43 @@ def test_model_client_factory_builds_custom_client_and_never_falls_back(
     monkeypatch.delenv("PROVIDER_FACTORY_KEY")
     with pytest.raises(ChatEngineError, match="缺少环境变量"):
         factory.create(custom, config)
+
+@pytest.mark.asyncio
+async def test_dotenv_is_created_from_template_and_custom_key_is_added(tmp_path) -> None:
+    storage = FileBackend(base_path=tmp_path / "store")
+    await storage.initialize()
+    template = tmp_path / ".env.example"
+    template.write_text("# template\nAPI_KEY=\nMOCK_MODE=true\n", encoding="utf-8")
+    dotenv = tmp_path / ".env"
+    manager = ModelManager(
+        storage,
+        {
+            "models_path": str(tmp_path / "models.json"),
+            "dotenv_path": str(dotenv),
+            "dotenv_template_path": str(template),
+        },
+    )
+    await manager.save_model_with_secret(
+        secret="fake-only",
+        display_name="Provider",
+        model_name="provider-chat",
+        api_base_url="https://provider.invalid/v1",
+        api_key_env_name="DEEPSEEK_API_KEY",
+        description="",
+    )
+    content = dotenv.read_text(encoding="utf-8")
+    assert content.startswith("# template\nAPI_KEY=\nMOCK_MODE=true\n")
+    assert "DEEPSEEK_API_KEY=fake-only" in content
+    assert "fake-only" not in (tmp_path / "models.json").read_text(encoding="utf-8")
+
+
+@pytest.mark.asyncio
+async def test_connection_probe_exceptions_are_controlled(tmp_path) -> None:
+    storage = FileBackend(base_path=tmp_path / "store")
+    await storage.initialize()
+    manager = ModelManager(storage, {})
+
+    async def broken_probe(_model, _secret):
+        raise TimeoutError("fake secret must stay internal")
+
+    assert await manager.test_connection("builtin:mock-chat", probe=broken_probe) is False

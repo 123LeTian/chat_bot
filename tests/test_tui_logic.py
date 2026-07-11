@@ -1171,3 +1171,42 @@ async def test_search_only_current_user(
     results = await app.session_manager.search_messages("public")
     assert len(results) == 1
     assert results[0].content == "bob public"
+
+async def test_real_chat_loop_rejects_two_blank_turns_then_sends_once(
+    app: TUIApplication, backend: SQLiteBackend
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["", "   \t", "你好", "/menu"])
+
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            del multiline
+            return next(self.answers)
+
+    user = await backend.create_user(User(username="blank-chat-user"))
+    app.sync_current_user(user)
+    app.running = True
+    session = await backend.create_session(
+        Session(user_id=user.id, title="未命名会话", model_name="mock-chat")
+    )
+    app.prompt = QueuePrompt()
+    await app._run_chat_loop(session, None)
+
+    output = app.console.export_text()
+    messages = await backend.list_messages(session.id)
+    assert output.count("错误：请输入有效文字") == 2
+    assert [message.role for message in messages] == ["human", "ai"]
+    assert messages[0].content == "你好"
+
+
+def test_selection_renderers_use_bracketed_default_markers() -> None:
+    from src.ui.tui.screens import render_model_selection, render_preset_selection
+
+    console = Console(record=True, width=80)
+    preset = Preset(name="默认测试", system_prompt="test", is_builtin=True)
+    render_model_selection(console, ["mock-chat", "other"], "mock-chat")
+    render_preset_selection(console, [preset], "mock-chat", default_preset_id=preset.id)
+    output = console.export_text()
+    assert "mock-chat  [默认]" in output
+    assert "默认测试" in output and output.count("[默认]") == 2
+    assert "- 默认" not in output

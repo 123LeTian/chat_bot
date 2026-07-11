@@ -307,6 +307,7 @@ class TUIApplication(UIProtocol):
         user = self.user_manager.require_current_user()
 
         # 1. 选择模型
+        user.default_model = await self.model_manager.get_user_default(user.id, user.default_model)
         model_name = await self._flow_select_model(user.default_model)
         if model_name is None:
             return  # 返回主菜单
@@ -340,7 +341,9 @@ class TUIApplication(UIProtocol):
         while True:
             self._begin_page()
             render_model_selection(self.console, models, default_model, title=title)
-            choice = (await self.prompt_once("  ▸ 输入序号选择模型，或输入 b 返回：")).strip()
+            choice = (
+                await self.prompt_once("  ▸ 请选择模型（Enter 选择默认，或输入 b 返回）：")
+            ).strip()
 
             if choice.lower() == "b":
                 return None
@@ -364,6 +367,7 @@ class TUIApplication(UIProtocol):
     ) -> Preset | None | object:
         """选择预设。返回 Preset、None（不使用预设）或 sentinel ...（返回）。"""
         presets = await self.preset_manager.list_presets(include_none=False)
+        default_preset = await self.preset_manager.get_user_default()
 
         while True:
             self._begin_page()
@@ -373,14 +377,20 @@ class TUIApplication(UIProtocol):
                 model_name,
                 title=title,
                 show_selected_model=title is None,
+                default_preset_id=default_preset.id if default_preset else None,
             )
-            choice = (await self.prompt_once("  ▸ 输入序号选择预设，或输入 b 返回：")).strip()
+            choice = (
+                await self.prompt_once("  ▸ 请选择预设（Enter 选择默认，或输入 b 返回）：")
+            ).strip()
 
             if choice.lower() == "b":
                 return ...
 
             if choice == "0":
                 return None
+
+            if choice == "":
+                return default_preset
 
             if choice.isdigit():
                 index = int(choice) - 1
@@ -425,6 +435,9 @@ class TUIApplication(UIProtocol):
 
             text = user_input.strip()
             if not text:
+                self._flash(FlashLevel.ERROR, "错误：请输入有效文字")
+                self._begin_page()
+                render_chat_header(self.console, session, user, self._current_preset)
                 continue
 
             # 命令处理
@@ -570,8 +583,12 @@ class TUIApplication(UIProtocol):
 
     async def _switch_model_in_chat(self, session: Session, model_name: str) -> Session | None:
         if not model_name:
+            user = self.user_manager.require_current_user()
+            user.default_model = await self.model_manager.get_user_default(
+                user.id, user.default_model
+            )
             selected = await self._flow_select_model(
-                session.model_name,
+                user.default_model,
                 title=f"💬 当前会话：{session.title} · 切换模型",
             )
             model_name = selected or ""
@@ -868,6 +885,14 @@ class TUIApplication(UIProtocol):
                             "  ▸ API Key 环境变量名（必填，如 DEEPSEEK_API_KEY）："
                         )
                     ).strip()
+                    self.model_manager._validate_custom_fields(
+                        {
+                            "display_name": display_name,
+                            "model_name": model_name,
+                            "api_base_url": api_base_url,
+                            "api_key_env_name": env_name,
+                        }
+                    )
                     secret = (await self.prompt_secret("  ▸ API Key（必填，输入不回显）：")).strip()
                     description = (await self.prompt_once("  ▸ 描述（可空）：")).strip()
                     overwrite = False
@@ -1412,6 +1437,16 @@ class TUIApplication(UIProtocol):
             elif action == "d":
                 if await self.delete_preset_flow(presets):
                     feedback = "已删除预设；已有会话已安全切换为无预设"
+            elif action == "s":
+                selected = select_by_index_or_id(
+                    presets,
+                    await self.prompt_once("  ▶ 请输入要设为默认的预设序号："),
+                )
+                if selected is None:
+                    self._flash(FlashLevel.ERROR, "错误：预设序号无效")
+                else:
+                    await self.preset_manager.set_user_default(selected.id)
+                    feedback = f"默认会话预设已更新为：{selected.name}"
             else:
                 self.console.print(build_error_panel("无效操作，请输入 c/a/e/d/b。"))
 

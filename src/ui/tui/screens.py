@@ -73,7 +73,13 @@ def render_flash(console: Console, flash: FlashMessage | None) -> None:
         FlashLevel.ERROR: "❌",
         FlashLevel.INFO: "ℹ️",
     }
-    console.print(f"  {icons[flash.level]} {flash.text}")
+    styles = {
+        FlashLevel.SUCCESS: "green",
+        FlashLevel.WARNING: "yellow",
+        FlashLevel.ERROR: "red",
+        FlashLevel.INFO: "cyan",
+    }
+    console.print(Text(f"  {icons[flash.level]} {flash.text}", style=styles[flash.level]))
 
 
 def render_welcome_banner(console: Console) -> None:
@@ -125,7 +131,7 @@ def render_model_selection(
     console: Console, models: list[str], default_model: str, *, title: str | None = None
 ) -> None:
     rows = [
-        f"[{i}] {name}{'  - 默认' if name == default_model else ''}"
+        f"[{i}] {name}{'  [默认]' if name == default_model else ''}"
         for i, name in enumerate(models, 1)
     ]
     console.print(_input_page(title or "🤖 新建聊天 · 1/2 选择模型", rows))
@@ -138,10 +144,15 @@ def render_preset_selection(
     *,
     title: str | None = None,
     show_selected_model: bool = True,
+    default_preset_id: str | None = None,
 ) -> None:
     rows = [f"已选模型：{model_name}", ""] if show_selected_model else []
-    rows.append("[0] 不使用预设  - 直接开始普通对话")
-    rows.extend(f"[{i}] {p.name}  - {p.description}" for i, p in enumerate(presets, 1))
+    none_marker = "  [默认]" if default_preset_id is None else ""
+    rows.append(f"[0] 不使用预设  - 直接开始普通对话{none_marker}")
+    rows.extend(
+        f"[{i}] {p.name}  - {p.description}{'  [默认]' if p.id == default_preset_id else ''}"
+        for i, p in enumerate(presets, 1)
+    )
     console.print(_input_page(title or "🎭 新建聊天 · 2/2 选择会话预设", rows))
 
 
@@ -329,6 +340,7 @@ def render_preset_management(console: Console, user: User, presets: list[Preset]
     rows = ["[ 系统内置 · 只读 ]"]
     rows.extend(
         f"[{index}] {item.name} (内置) - {item.description}"
+        f"{'  [默认]' if item.id == user.default_preset_id else ''}"
         for index, item in enumerate(builtins, 1)
     )
     rows.extend(["", "[ 我的自定义预设 ]"])
@@ -336,6 +348,7 @@ def render_preset_management(console: Console, user: User, presets: list[Preset]
     rows.extend(
         [
             f"[{index}] {item.name} - {item.description}"
+            f"{'  [默认]' if item.id == user.default_preset_id else ''}"
             for index, item in enumerate(custom, offset + 1)
         ]
         or ["暂无自定义预设。"]
@@ -347,6 +360,7 @@ def render_preset_management(console: Console, user: User, presets: list[Preset]
             "[a] 新增自定义预设",
             "[e] 编辑自定义预设",
             "[d] 删除自定义预设",
+            "[s] 设为默认会话预设",
             "[b] 返回主菜单",
         ]
     )

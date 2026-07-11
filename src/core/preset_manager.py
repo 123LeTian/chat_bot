@@ -10,7 +10,7 @@ from typing import Any
 import yaml
 
 from src.core.logging_manager import StructuredLogger
-from src.models.schemas import Preset, User
+from src.models.schemas import Preset, User, UserConfig
 from src.storage.base import StorageBackend
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -149,6 +149,8 @@ class PresetManager:
         user = self.require_current_user()
         await self._get_owned_custom_preset(preset_id, user)
         await self.storage.delete_preset(preset_id)
+        if user.default_preset_id == preset_id:
+            await self.set_user_default(None)
 
     async def resolve_preset(self, preset_id: str | None) -> Preset | None:
         if preset_id is None:
@@ -161,6 +163,30 @@ class PresetManager:
         user = self.require_current_user()
         if preset.user_id != user.id:
             raise ValueError("不能访问其他用户的预设")
+        return preset
+
+    async def get_user_default(self) -> Preset | None:
+        user = self.require_current_user()
+        saved = await self.storage.get_user_config(user.id, "default_preset_id")
+        preset_id = saved.value if saved and saved.value else user.default_preset_id
+        if not preset_id:
+            user.default_preset_id = None
+            return None
+        try:
+            preset = await self.resolve_preset(preset_id)
+        except ValueError:
+            await self.set_user_default(None)
+            return None
+        user.default_preset_id = preset.id if preset else None
+        return preset
+
+    async def set_user_default(self, preset_id: str | None) -> Preset | None:
+        user = self.require_current_user()
+        preset = await self.resolve_preset(preset_id) if preset_id else None
+        await self.storage.set_user_config(
+            UserConfig(user_id=user.id, key="default_preset_id", value=preset.id if preset else "")
+        )
+        user.default_preset_id = preset.id if preset else None
         return preset
 
     async def _get_owned_custom_preset(self, preset_id: str, user: User) -> Preset:
