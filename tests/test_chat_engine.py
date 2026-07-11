@@ -60,10 +60,30 @@ async def test_mock_mode_runs_without_api_key_and_streams_multiple_chunks(
     chunks = [event.content for event in events if event.type == "chunk"]
     done = events[-1]
     assert len(chunks) > 1
-    assert "解释 asyncio" in done.content
+    assert done.content == "本地 mock 模型，用于无 API Key 的教学和测试。"
     assert done.token_stats is not None
-    assert done.token_stats.total_prompt_tokens >= 0
-    assert done.token_stats.total_completion_tokens >= 0
+    assert done.token_stats.total_prompt_tokens == 0
+    assert done.token_stats.total_completion_tokens == 0
+
+
+async def test_mock_reply_is_fixed_across_inputs_and_history(backend: SQLiteBackend) -> None:
+    _user, session = await create_session(backend)
+    engine = ChatEngine(backend, ChatEngineConfig(mock_mode=True, model_name="mock-chat"))
+    first = (await collect_events(engine, session.id, "first"))[-1]
+    await backend.add_message(Message(session_id=session.id, role="ai", content=first.content))
+    second = (await collect_events(engine, session.id, "different"))[-1]
+    assert first.content == second.content == "本地 mock 模型，用于无 API Key 的教学和测试。"
+    assert first.token_stats.total_prompt_tokens == second.token_stats.total_prompt_tokens == 0
+    assert (
+        first.token_stats.total_completion_tokens == second.token_stats.total_completion_tokens == 0
+    )
+
+
+def test_real_model_usage_is_not_zeroed(backend: SQLiteBackend) -> None:
+    engine = ChatEngine(backend, ChatEngineConfig(mock_mode=False, api_key="fake"), model=object())
+    response = type("Response", (), {"usage_metadata": {"input_tokens": 7, "output_tokens": 3}})()
+    stats = engine.parse_token_usage([HumanMessage(content="hello")], "world", response)
+    assert (stats.total_prompt_tokens, stats.total_completion_tokens) == (7, 3)
 
 
 async def test_system_preset_prompt_and_history_are_built_as_langchain_messages(

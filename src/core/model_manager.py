@@ -5,12 +5,15 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 from src.models.schemas import ModelDefinition, UserConfig
 from src.storage.base import StorageBackend
+
+ENV_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class ModelManager:
@@ -22,6 +25,10 @@ class ModelManager:
         if not self.path.is_absolute():
             self.path = Path(__file__).resolve().parents[2] / self.path
         self.current_user_id: str | None = None
+        dotenv_config = self.config.get("dotenv_path", ".env")
+        self.dotenv_path = Path(str(dotenv_config))
+        if not self.dotenv_path.is_absolute():
+            self.dotenv_path = Path(__file__).resolve().parents[2] / self.dotenv_path
 
     def set_current_user(self, user_id: str | None) -> None:
         self.current_user_id = user_id
@@ -36,7 +43,16 @@ class ModelManager:
             raise ValueError("模型不存在")
         return model
 
+    async def get_model_by_name(self, model_name: str) -> ModelDefinition:
+        model = next(
+            (item for item in await self.list_models() if item.model_name == model_name), None
+        )
+        if model is None:
+            raise ValueError("模型不存在")
+        return model
+
     async def create_model(self, **fields: Any) -> ModelDefinition:
+        self._validate_custom_fields(fields)
         model = ModelDefinition(**fields, is_builtin=False)
         models = self._read_custom()
         if any(item.model_name == model.model_name for item in [*self._builtin_models(), *models]):
@@ -53,7 +69,10 @@ class ModelManager:
                 raise ValueError("系统内置模型为只读")
             raise ValueError("模型不存在")
         changes.pop("is_builtin", None)
-        updated = models[index].model_copy(update=changes)
+        candidate = models[index].model_dump()
+        candidate.update(changes)
+        self._validate_custom_fields(candidate)
+        updated = ModelDefinition.model_validate(candidate)
         models[index] = updated
         await asyncio.to_thread(self._write_custom, models)
         return updated
@@ -88,8 +107,105 @@ class ModelManager:
         model = await self.get_model(model_id)
         secret = os.environ.get(model.api_key_env_name) if model.api_key_env_name else None
         if probe is None:
-            return model.model_name.startswith("mock")
+            return model.is_builtin and model.model_name == "mock-chat"
         return bool(await probe(model, secret))
+
+    async def save_model_with_secret(
+        self,
+        *,
+        secret: str,
+        overwrite: bool = False,
+        **fields: Any,
+    ) -> ModelDefinition:
+        """Validate, atomically persist the secret, then persist non-secret metadata."""
+        self._validate_custom_fields(fields, secret=secret)
+        env_name = str(fields["api_key_env_name"]).strip()
+        previous = self._read_dotenv_value(env_name)
+        await asyncio.to_thread(self.update_dotenv, env_name, secret, overwrite=overwrite)
+        try:
+            return await self.create_model(**fields)
+        except Exception:
+            await asyncio.to_thread(self._restore_dotenv_value, env_name, previous)
+            raise
+
+    def update_dotenv(self, env_name: str, secret: str, *, overwrite: bool = False) -> None:
+        if not ENV_NAME_PATTERN.fullmatch(env_name):
+            raise ValueError("API Key 环境变量名格式无效")
+        if not secret.strip():
+            raise ValueError("API Key 不能为空")
+        lines = (
+            self.dotenv_path.read_text(encoding="utf-8").splitlines(keepends=True)
+            if self.dotenv_path.exists()
+            else []
+        )
+        matched = [
+            i for i, line in enumerate(lines) if re.match(rf"^\s*{re.escape(env_name)}\s*=", line)
+        ]
+        if matched and not overwrite:
+            raise ValueError("该 API Key 环境变量已存在，需要明确确认覆盖")
+        replacement = f"{env_name}={secret}\n"
+        if matched:
+            lines[matched[0]] = replacement
+            for index in reversed(matched[1:]):
+                del lines[index]
+        else:
+            if lines and not lines[-1].endswith(("\n", "\r")):
+                lines[-1] += "\n"
+            lines.append(replacement)
+        self.dotenv_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.dotenv_path.with_suffix(self.dotenv_path.suffix + ".tmp")
+        try:
+            temporary.write_text("".join(lines), encoding="utf-8")
+            os.replace(temporary, self.dotenv_path)
+        finally:
+            if temporary.exists():
+                temporary.unlink()
+        os.environ[env_name] = secret
+
+    def _read_dotenv_value(self, env_name: str) -> str | None:
+        if not self.dotenv_path.exists():
+            return None
+        for line in self.dotenv_path.read_text(encoding="utf-8").splitlines():
+            match = re.match(rf"^\s*{re.escape(env_name)}\s*=\s*(.*)$", line)
+            if match:
+                return match.group(1)
+        return None
+
+    def _restore_dotenv_value(self, env_name: str, value: str | None) -> None:
+        lines = (
+            self.dotenv_path.read_text(encoding="utf-8").splitlines(keepends=True)
+            if self.dotenv_path.exists()
+            else []
+        )
+        lines = [line for line in lines if not re.match(rf"^\s*{re.escape(env_name)}\s*=", line)]
+        if value is not None:
+            lines.append(f"{env_name}={value}\n")
+            os.environ[env_name] = value
+        else:
+            os.environ.pop(env_name, None)
+        temporary = self.dotenv_path.with_suffix(self.dotenv_path.suffix + ".tmp")
+        temporary.write_text("".join(lines), encoding="utf-8")
+        os.replace(temporary, self.dotenv_path)
+
+    @staticmethod
+    def _validate_custom_fields(fields: Mapping[str, Any], secret: str | None = None) -> None:
+        for field, label in (
+            ("display_name", "显示名称"),
+            ("model_name", "实际模型名称"),
+            ("api_base_url", "API Base URL"),
+            ("api_key_env_name", "API Key 环境变量名"),
+        ):
+            if not str(fields.get(field, "")).strip():
+                raise ValueError(f"{label}不能为空")
+        from urllib.parse import urlparse
+
+        parsed = urlparse(str(fields["api_base_url"]).strip())
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            raise ValueError("API Base URL 必须是包含有效主机的 http:// 或 https:// URL")
+        if not ENV_NAME_PATTERN.fullmatch(str(fields["api_key_env_name"]).strip()):
+            raise ValueError("API Key 环境变量名格式无效")
+        if secret is not None and not secret.strip():
+            raise ValueError("API Key 不能为空")
 
     def _builtin_models(self) -> list[ModelDefinition]:
         llm = self.config.get("llm", {})

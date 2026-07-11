@@ -2,6 +2,12 @@ from __future__ import annotations
 
 import pytest
 
+from src.core.chat_engine import (
+    ChatEngineConfig,
+    ChatEngineError,
+    MockChatModel,
+    ModelClientFactory,
+)
 from src.core.model_manager import ModelManager
 from src.models.schemas import User, UserConfig
 from src.storage.file_backend import FileBackend
@@ -56,7 +62,8 @@ async def test_legacy_placeholder_is_removed_and_default_falls_back(tmp_path) ->
                     {"name": "mock-chat"},
                     {"name": "default-openai-compatible"},
                 ]
-            }
+            },
+            "models_path": str(tmp_path / "models.json"),
         },
     )
     await storage.set_user_config(
@@ -64,3 +71,72 @@ async def test_legacy_placeholder_is_removed_and_default_falls_back(tmp_path) ->
     )
     assert [model.model_name for model in await manager.list_models()] == ["mock-chat"]
     assert await manager.get_user_default(user.id) == "mock-chat"
+
+
+@pytest.mark.asyncio
+async def test_custom_model_validation_and_atomic_dotenv_update(tmp_path) -> None:
+    storage = FileBackend(base_path=tmp_path / "store")
+    await storage.initialize()
+    models_path = tmp_path / "models.json"
+    dotenv_path = tmp_path / ".env"
+    dotenv_path.write_text("# keep this\nOTHER=value\n", encoding="utf-8")
+    manager = ModelManager(
+        storage, {"models_path": str(models_path), "dotenv_path": str(dotenv_path)}
+    )
+    common = dict(
+        display_name="Provider",
+        model_name="provider-chat",
+        api_base_url="https://provider.invalid/v1",
+        api_key_env_name="PROVIDER_TEST_KEY",
+        description="",
+    )
+    for changes, message in (
+        ({"api_base_url": ""}, "API Base URL"),
+        ({"api_base_url": "ftp://bad.invalid"}, "http"),
+        ({"api_key_env_name": "bad-name"}, "格式无效"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            await manager.save_model_with_secret(secret="fake-secret", **(common | changes))
+    assert not models_path.exists()
+    assert dotenv_path.read_text(encoding="utf-8") == "# keep this\nOTHER=value\n"
+
+    created = await manager.save_model_with_secret(secret="fake-secret", **common)
+    content = dotenv_path.read_text(encoding="utf-8")
+    assert "# keep this" in content and "OTHER=value" in content
+    assert "fake-secret" not in models_path.read_text(encoding="utf-8")
+    assert created.api_key_env_name == "PROVIDER_TEST_KEY"
+    with pytest.raises(ValueError, match="明确确认覆盖"):
+        manager.update_dotenv("PROVIDER_TEST_KEY", "replacement")
+
+
+def test_model_client_factory_builds_custom_client_and_never_falls_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured = {}
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    from src.models.schemas import ModelDefinition
+
+    factory = ModelClientFactory(FakeClient)
+    config = ChatEngineConfig(mock_mode=True)
+    builtin = ModelDefinition(
+        id="builtin:mock-chat", display_name="mock-chat", model_name="mock-chat", is_builtin=True
+    )
+    assert isinstance(factory.create(builtin, config), MockChatModel)
+    custom = ModelDefinition(
+        display_name="Provider",
+        model_name="provider-real-name",
+        api_base_url="https://provider.invalid/v1",
+        api_key_env_name="PROVIDER_FACTORY_KEY",
+    )
+    monkeypatch.setenv("PROVIDER_FACTORY_KEY", "fake-factory-secret")
+    assert isinstance(factory.create(custom, config), FakeClient)
+    assert captured["model"] == "provider-real-name"
+    assert captured["base_url"] == "https://provider.invalid/v1"
+    assert captured["api_key"]
+    monkeypatch.delenv("PROVIDER_FACTORY_KEY")
+    with pytest.raises(ChatEngineError, match="缺少环境变量"):
+        factory.create(custom, config)

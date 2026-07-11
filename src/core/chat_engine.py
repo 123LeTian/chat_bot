@@ -14,7 +14,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, Field
 
 from src.core.logging_manager import StructuredLogger
-from src.models.schemas import Message, Preset, TokenStats
+from src.models.schemas import Message, ModelDefinition, Preset, TokenStats
 from src.storage.base import StorageBackend
 
 StreamEventType = Literal["chunk", "done"]
@@ -109,9 +109,7 @@ class MockChatModel:
         if self.calls <= self.fail_times:
             raise TimeoutError("mock timeout")
 
-        latest_user = _latest_human_content(messages)
-        history_count = sum(isinstance(message, (HumanMessage, AIMessage)) for message in messages)
-        text = f"Mock({self.model_name}) 回复：{latest_user[:40]}；历史消息数 {history_count}。"
+        text = "本地 mock 模型，用于无 API Key 的教学和测试。"
         for chunk in _split_text(text, size=8):
             await asyncio.sleep(0)
             yield chunk
@@ -126,6 +124,8 @@ class ChatEngine:
         config: Mapping[str, Any] | ChatEngineConfig | None = None,
         model: Any | None = None,
         logger: StructuredLogger | None = None,
+        model_manager: Any | None = None,
+        client_factory: Any | None = None,
     ) -> None:
         self.storage = storage
         if isinstance(config, ChatEngineConfig):
@@ -138,6 +138,9 @@ class ChatEngine:
         self._model: Any | None = model
         self.last_message_history: SessionChatMessageHistory | None = None
         self.last_built_messages: list[BaseMessage] = []
+        self.model_manager = model_manager
+        self.client_factory = client_factory or ModelClientFactory()
+        self._is_builtin_mock = self.config.mock_mode and self.model_name == "mock-chat"
 
     async def stream_chat(
         self,
@@ -198,6 +201,21 @@ class ChatEngine:
         self.model_name = model_name
         if self._injected_model is None:
             self._model = None
+        self._is_builtin_mock = self.config.mock_mode and model_name == "mock-chat"
+
+    async def select_model(self, model_name: str) -> None:
+        """Resolve a catalog model and replace the runtime client atomically."""
+        if self.model_manager is None:
+            self.switch_model(model_name)
+            return
+        definition = await self.model_manager.get_model_by_name(model_name)
+        model = self.client_factory.create(definition, self.config)
+        self.model_name = definition.model_name
+        self.config.model_name = definition.model_name
+        self.config.mock_mode = definition.is_builtin and definition.model_name == "mock-chat"
+        self._is_builtin_mock = self.config.mock_mode
+        self._injected_model = None
+        self._model = model
 
     def parse_token_usage(
         self,
@@ -205,6 +223,13 @@ class ChatEngine:
         completion_text: str,
         response: Any | None,
     ) -> TokenStats:
+        if self._is_builtin_mock:
+            prompt_tokens = completion_tokens = 0
+            return TokenStats(
+                session_id="chat-engine-turn",
+                total_prompt_tokens=0,
+                total_completion_tokens=0,
+            )
         usage = _extract_usage(response)
         if usage is not None:
             prompt_tokens, completion_tokens = usage
@@ -285,6 +310,32 @@ class ChatEngine:
                 max_retries=self.config.max_retries,
             )
         return self._model
+
+
+class ModelClientFactory:
+    """Single construction path shared by chat and connection probes."""
+
+    def __init__(self, real_client_class: Any = ChatOpenAI) -> None:
+        self.real_client_class = real_client_class
+
+    def create(self, definition: ModelDefinition, config: ChatEngineConfig) -> Any:
+        if definition.is_builtin and definition.model_name == "mock-chat":
+            return MockChatModel("mock-chat")
+        if not definition.api_base_url or not definition.api_key_env_name:
+            raise ChatEngineError("自定义模型缺少 API Base URL 或 API Key 环境变量名")
+        secret = os.environ.get(definition.api_key_env_name)
+        if not secret:
+            raise ChatEngineError(
+                f"自定义模型缺少环境变量 {definition.api_key_env_name}，请先配置密钥"
+            )
+        return self.real_client_class(
+            model=definition.model_name,
+            api_key=secret,
+            base_url=definition.api_base_url,
+            streaming=config.streaming,
+            timeout=config.timeout_seconds,
+            max_retries=config.max_retries,
+        )
 
 
 def stored_message_to_langchain(message: Message) -> BaseMessage:

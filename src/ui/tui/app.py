@@ -33,6 +33,8 @@ from src.ui.tui.menu_view import (
 )
 from src.ui.tui.router import ScreenController
 from src.ui.tui.screens import (
+    FlashLevel,
+    FlashMessage,
     build_error_panel,
     build_info_panel,
     build_success_panel,
@@ -44,6 +46,7 @@ from src.ui.tui.screens import (
     render_delete_user_confirm,
     render_exit_screen,
     render_export_menu,
+    render_flash,
     render_help_panel,
     render_history_sessions,
     render_login_screen,
@@ -94,6 +97,12 @@ class AsyncPrompt:
                 key_bindings=self.multiline_bindings if multiline else None,
             )
 
+    async def ask_secret(self, prompt: str) -> str:
+        if self.session is None:
+            self.session = PromptSession()
+        with patch_stdout():
+            return await self.session.prompt_async(prompt, is_password=True)
+
     def erase_submitted_line(self) -> None:
         """Erase the prompt/input row after Enter without redrawing chat history."""
         if self.session is None:
@@ -141,6 +150,15 @@ class TUIApplication(UIProtocol):
         self.sleeper = sleeper
         self.startup_min_seconds = startup_min_seconds
         self.model_manager = model_manager or ModelManager(session_manager.storage, self.config)
+        self._pending_flash: FlashMessage | None = None
+
+    def _flash(self, level: FlashLevel, text: str) -> None:
+        self._pending_flash = FlashMessage(level, text)
+
+    def _begin_page(self) -> None:
+        self.screen.begin_screen()
+        render_flash(self.console, self._pending_flash)
+        self._pending_flash = None
 
     # ── 主入口 ───────────────────────────────────────────────
 
@@ -250,14 +268,14 @@ class TUIApplication(UIProtocol):
         while self.running and self.user_manager.current_user is not None:
             user = self.user_manager.require_current_user()
             sessions = await self.session_manager.list_sessions()
-            self.screen.begin_screen()
+            self._begin_page()
             render_main_menu_screen(self.console, user, len(sessions))
 
             command = await self.prompt_once("  ▸ 请选择功能 (1-7, q)：")
             action = route_main_menu_command(command)
 
             if action == "unknown":
-                self.console.print(build_error_panel("无效选项，请输入 1-7 或 q"))
+                self._flash(FlashLevel.ERROR, "错误：无效选项，请输入 1-7 或 q")
                 continue
 
             await self._dispatch_main_menu(action)
@@ -315,10 +333,12 @@ class TUIApplication(UIProtocol):
         self, default_model: str, *, title: str | None = None
     ) -> str | None:
         """选择模型，返回模型名或 None（返回）。"""
-        models = available_models(self.config, default_model)
+        models = [item.model_name for item in await self.model_manager.list_models()]
+        if default_model not in models:
+            default_model = "mock-chat"
 
         while True:
-            self.screen.begin_screen()
+            self._begin_page()
             render_model_selection(self.console, models, default_model, title=title)
             choice = (await self.prompt_once("  ▸ 输入序号选择模型，或输入 b 返回：")).strip()
 
@@ -337,7 +357,7 @@ class TUIApplication(UIProtocol):
             if choice in models:
                 return choice
 
-            self.console.print(build_error_panel(f"无效选择：{choice}"))
+            self._flash(FlashLevel.ERROR, f"错误：无效选择：{choice}")
 
     async def _flow_select_preset(
         self, model_name: str, *, title: str | None = None
@@ -346,7 +366,7 @@ class TUIApplication(UIProtocol):
         presets = await self.preset_manager.list_presets(include_none=False)
 
         while True:
-            self.screen.begin_screen()
+            self._begin_page()
             render_preset_selection(
                 self.console,
                 presets,
@@ -367,7 +387,7 @@ class TUIApplication(UIProtocol):
                 if 0 <= index < len(presets):
                     return presets[index]
 
-            self.console.print(build_error_panel(f"无效选择：{choice}"))
+            self._flash(FlashLevel.ERROR, f"错误：无效选择：{choice}")
 
     # ── 聊天循环 ─────────────────────────────────────────────
 
@@ -376,12 +396,13 @@ class TUIApplication(UIProtocol):
         user = self.user_manager.require_current_user()
         self._current_session = session
 
-        self.screen.begin_screen()
-        render_chat_header(self.console, session, user, preset)
         # Existing conversations restore a bounded recent context once.
         messages = await self.session_manager.list_messages(session.id)
         if not messages:
-            self.console.print(build_success_panel(f"已创建会话：{session.title}"))
+            self._flash(FlashLevel.SUCCESS, f"已创建会话：{session.title}")
+        await self.chat_engine.select_model(session.model_name)
+        self._begin_page()
+        render_chat_header(self.console, session, user, preset)
         if messages:
             for msg in messages[-10:]:
                 if msg.role == "human":
@@ -563,8 +584,8 @@ class TUIApplication(UIProtocol):
         session = self._current_session
         if session is None:
             return
-        self.screen.begin_screen()
-        self.console.print(build_success_panel(feedback))
+        self._flash(FlashLevel.SUCCESS, feedback)
+        self._begin_page()
         render_chat_header(
             self.console,
             session,
@@ -829,10 +850,10 @@ class TUIApplication(UIProtocol):
             user.default_model = await self.model_manager.get_user_default(
                 user.id, user.default_model
             )
-            self.screen.begin_screen()
             if feedback:
-                self.console.print(build_success_panel(feedback))
+                self._flash(FlashLevel.SUCCESS, feedback)
                 feedback = None
+            self._begin_page()
             render_model_config(self.console, user, "", models)
             choice = (await self.prompt_once("  ▸ 请选择功能：")).strip()
             if choice == "b":
@@ -841,16 +862,46 @@ class TUIApplication(UIProtocol):
                 if choice == "a":
                     display_name = (await self.prompt_once("  ▸ 显示名称：")).strip()
                     model_name = (await self.prompt_once("  ▸ 模型名称：")).strip()
-                    api_base_url = (await self.prompt_once("  ▸ API Base URL（可空）：")).strip()
-                    env_name = (await self.prompt_once("  ▸ API Key 环境变量名（可空）：")).strip()
+                    api_base_url = (await self.prompt_once("  ▸ API Base URL（必填）：")).strip()
+                    env_name = (
+                        await self.prompt_once(
+                            "  ▸ API Key 环境变量名（必填，如 DEEPSEEK_API_KEY）："
+                        )
+                    ).strip()
+                    secret = (await self.prompt_secret("  ▸ API Key（必填，输入不回显）：")).strip()
                     description = (await self.prompt_once("  ▸ 描述（可空）：")).strip()
-                    await self.model_manager.create_model(
-                        display_name=display_name,
-                        model_name=model_name,
-                        api_base_url=api_base_url,
-                        api_key_env_name=env_name,
-                        description=description,
-                    )
+                    overwrite = False
+                    try:
+                        await self.model_manager.save_model_with_secret(
+                            secret=secret,
+                            overwrite=False,
+                            display_name=display_name,
+                            model_name=model_name,
+                            api_base_url=api_base_url,
+                            api_key_env_name=env_name,
+                            description=description,
+                        )
+                    except ValueError as exc:
+                        if "明确确认覆盖" not in str(exc):
+                            raise
+                        confirm = (
+                            await self.prompt_once(
+                                "  ▸ 变量已存在，输入大写 OVERWRITE 覆盖，其他输入取消："
+                            )
+                        ).strip()
+                        if confirm != "OVERWRITE":
+                            raise ValueError("已取消，模型和密钥均未更改") from None
+                        overwrite = True
+                    if overwrite:
+                        await self.model_manager.save_model_with_secret(
+                            secret=secret,
+                            overwrite=True,
+                            display_name=display_name,
+                            model_name=model_name,
+                            api_base_url=api_base_url,
+                            api_key_env_name=env_name,
+                            description=description,
+                        )
                     feedback = "自定义模型已保存"
                     continue
                 if choice in {"v", "e", "d", "s", "t"}:
@@ -882,16 +933,18 @@ class TUIApplication(UIProtocol):
                         user.default_model = selected.model_name
                         feedback = f"默认模型已更新为：{selected.model_name}"
                     elif choice == "t":
-                        ok = await self.model_manager.test_connection(selected.id)
+                        ok = await self.model_manager.test_connection(
+                            selected.id, probe=self._probe_model_connection
+                        )
                         if ok:
                             feedback = "模型连接测试成功"
                         else:
-                            self.console.print(build_error_panel("模型连接测试失败。"))
+                            feedback = "模型连接测试失败"
                     elif choice == "d":
                         confirm = (await self.prompt_once("  ▸ 输入大写 DELETE 确认：")).strip()
                         if confirm == "DELETE":
                             await self.model_manager.delete_model(selected.id)
-                            self.console.print(build_success_panel("自定义模型已删除。"))
+                            feedback = "自定义模型已删除；密钥环境变量仍保留。"
                     else:
                         if selected.is_builtin:
                             raise ValueError("系统内置模型为只读")
@@ -908,25 +961,29 @@ class TUIApplication(UIProtocol):
                             await self.prompt_once(f"  ▸ API Base URL [{selected.api_base_url}]：")
                         ).strip()
                         env_name = (
-                            await self.prompt_once(
-                                "  ▸ 密钥环境变量名（Enter 保留，输入 CLEAR 清除）："
-                            )
+                            await self.prompt_once("  ▸ 密钥环境变量名（Enter 保留）：")
                         ).strip()
                         await self.model_manager.update_model(
                             selected.id,
                             display_name=display or selected.display_name,
                             model_name=model_name or selected.model_name,
                             api_base_url=api_base_url or selected.api_base_url,
-                            api_key_env_name=(
-                                "" if env_name == "CLEAR" else env_name or selected.api_key_env_name
-                            ),
+                            api_key_env_name=env_name or selected.api_key_env_name,
                             description=description or selected.description,
                         )
                         feedback = "自定义模型已更新"
                     continue
-                self.console.print(build_error_panel("无效选项。"))
+                self._flash(FlashLevel.ERROR, "错误：无效选项。")
             except ValueError as exc:
-                self.console.print(build_error_panel(str(exc)))
+                self._flash(FlashLevel.ERROR, f"错误：{exc}")
+
+    async def _probe_model_connection(self, definition: Any, secret: str | None) -> bool:
+        del secret
+        model = self.chat_engine.client_factory.create(definition, self.chat_engine.config)
+        chunks = []
+        async for chunk in model.astream([]):
+            chunks.append(str(getattr(chunk, "content", chunk)))
+        return bool("".join(chunks).strip())
 
     async def _change_default_model(self, user: User) -> None:
         models = available_models(self.config, user.default_model)
@@ -1321,7 +1378,7 @@ class TUIApplication(UIProtocol):
         if not model_name:
             await self.show_error("模型名称不能为空。")
             return None
-        self.chat_engine.switch_model(model_name)
+        await self.chat_engine.select_model(model_name)
         updated = await self.session_manager.switch_session_model(session.id, model_name)
         session.model_name = updated.model_name
         self._current_session = updated
@@ -1491,6 +1548,14 @@ class TUIApplication(UIProtocol):
     async def prompt_once(self, text: str = "", *, multiline: bool = False) -> str:
         """Read one value while keeping visible prompt ownership in exactly one place."""
         return await self.safe_prompt(text, multiline=multiline)
+
+    async def prompt_secret(self, text: str) -> str:
+        if self.prompt is None:
+            self.prompt = AsyncPrompt()
+        secret_ask = getattr(self.prompt, "ask_secret", None)
+        if callable(secret_ask):
+            return await secret_ask(text)
+        return await self.prompt.ask(text)
 
     def _erase_submitted_chat_line(self) -> None:
         erase = getattr(self.prompt, "erase_submitted_line", None)

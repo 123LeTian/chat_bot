@@ -6,6 +6,7 @@ from src.core.chat_engine import (
     ChatEngineError,
     ChatStreamEvent,
     MockChatModel,
+    ModelClientFactory,
     SessionChatMessageHistory,
 )
 from src.core.config_manager import ConfigError, ConfigManager
@@ -24,6 +25,7 @@ __all__ = [
     "ChatEngineError",
     "ChatStreamEvent",
     "MockChatModel",
+    "ModelClientFactory",
     "ModelCompareService",
     "StructuredLogger",
     "ModelManager",

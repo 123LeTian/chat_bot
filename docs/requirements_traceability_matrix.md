@@ -79,3 +79,12 @@ Step 9 review basis: original requirements document `docs/需求说明文档.md`
 | E1-E6 模型布局、目录、详情、反馈、全字段编辑 | `src/core/model_manager.py`, `_flow_model_config`, `render_model_config` | `tests/test_model_manager.py`, `tests/test_tui_logic.py` | Tested |
 | F1-F3 预设分界线、表单提示、CRUD 反馈 | `manage_presets`, preset flows, `render_preset_management` | 预设持久化和输出顺序测试 | Tested |
 | G 跨页面一致性 | `ScreenController.begin_screen`, 一次性 feedback、`prompt_once`、动态分页 helper 语义 | 清屏计数、输出顺序、同行 prompt 与状态变化断言 | Tested |
+
+## Debug Round 05：第四次人工测试修复
+
+| 分组 | 运行时实现 | 回归证据 | 状态 |
+|---|---|---|---|
+| A/B 一次性反馈与重绘 | `TUIApplication._flash/_begin_page`；主菜单、模型/预设选择、聊天与模型管理均按“反馈→完整页”渲染 | `test_new_chat_flash_precedes_header_once_and_existing_chat_has_none`、`test_main_menu_invalid_feedback_redraws_before_complete_page` 及既有页面顺序测试 | Tested |
+| C 本地固定 mock 与零 token | `MockChatModel.astream` 固定文案；`ChatEngine.parse_token_usage` 对内置 mock 明确返回 0/0 | `test_mock_reply_is_fixed_across_inputs_and_history`、ChatEngine/TUI/集成持久化测试 | Tested |
+| D1-D3 完整模型配置与密钥安全 | `ModelManager` 校验 URL/环境变量名；原子更新 dotenv、覆盖确认、失败回滚；JSON 只保存环境变量名 | `test_custom_model_validation_and_atomic_dotenv_update`、CRUD 测试 | Tested |
+| D4-D5 真实客户端与连接测试 | `ModelClientFactory` 为内置 mock 或逐模型 `ChatOpenAI` 构造；新建/切换/恢复和测试连接复用此链路 | `test_model_client_factory_builds_custom_client_and_never_falls_back`、模型切换与恢复测试 | Tested |

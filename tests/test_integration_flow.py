@@ -93,13 +93,8 @@ async def test_mock_mode_complete_flow_with_memory_search_export_and_logs(
 
     titled = await session_manager.get_session(session.id)
     assert titled.title == first_user_text[:30]
-    assert first_total.total_prompt_tokens > 0
-    assert first_total.total_completion_tokens > 0
-
-    chat_engine.switch_model("mock-next")
-    switched = await session_manager.switch_session_model(session.id, "mock-next")
-    assert switched.model_name == "mock-next"
-    assert (await backend.get_session(session.id)).model_name == "mock-next"
+    assert first_total.total_prompt_tokens == 0
+    assert first_total.total_completion_tokens == 0
 
     second_user_text = "second integration message"
     await session_manager.save_user_message_before_llm(session.id, second_user_text)
@@ -123,21 +118,25 @@ async def test_mock_mode_complete_flow_with_memory_search_export_and_logs(
     built_contents = [str(message.content) for message in chat_engine.last_built_messages]
     assert first_user_text in built_contents
     assert second_user_text in built_contents
-    assert any("Mock(mock-chat)" in content for content in built_contents)
+    assert any(
+        "本地 mock 模型，用于无 API Key 的教学和测试。" in content for content in built_contents
+    )
 
     loaded = await session_manager.get_session(session.id)
     loaded_messages = await session_manager.list_messages(loaded.id)
-    assert loaded.model_name == "mock-next"
+    assert loaded.model_name == "mock-chat"
+    assert loaded.total_prompt_tokens == 0
+    assert loaded.total_completion_tokens == 0
     assert [message.role for message in loaded_messages] == ["human", "ai", "human", "ai"]
 
     search_results = await session_manager.search_messages("integration")
-    assert {result.message_role for result in search_results} >= {"human", "ai"}
+    assert {result.message_role for result in search_results} == {"human"}
     assert all(result.session_title == first_user_text[:30] for result in search_results)
 
     export_path = await session_manager.export_session_markdown(session.id)
     exported = export_path.read_text(encoding="utf-8")
     assert export_path.parent == tmp_path / "users" / "alice" / "exports"
-    assert "Model: `mock-next`" in exported
+    assert "Model: `mock-chat`" in exported
     assert "Total Tokens:" in exported
     assert first_user_text in exported
     assert second_user_text in exported
@@ -247,9 +246,7 @@ def test_tui_boundaries_and_async_stream_contract() -> None:
     tui_sources = "\n".join(
         path.read_text(encoding="utf-8") for path in (PROJECT_ROOT / "src/ui/tui").glob("*.py")
     )
-    prompt_source = (
-        PROJECT_ROOT / "src/ui/tui/app.py"
-    ).read_text(encoding="utf-8")
+    prompt_source = (PROJECT_ROOT / "src/ui/tui/app.py").read_text(encoding="utf-8")
     render_source = inspect.getsource(render_chat_stream)
 
     assert "src.storage" not in tui_sources

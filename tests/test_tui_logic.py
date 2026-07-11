@@ -261,8 +261,64 @@ async def test_chat_turn_saves_user_before_ai_and_consumes_stream(
 
     assert [message.role for message in messages] == ["human", "ai"]
     assert messages[0].content == "请解释 async"
-    assert "请解释 async" in messages[1].content
-    assert (await backend.get_session_token_stats(session.id)).total_completion_tokens > 0
+    assert messages[1].content == "本地 mock 模型，用于无 API Key 的教学和测试。"
+    assert (await backend.get_session_token_stats(session.id)).total_completion_tokens == 0
+
+
+async def test_new_chat_flash_precedes_header_once_and_existing_chat_has_none(
+    app: TUIApplication, backend: SQLiteBackend
+) -> None:
+    class QueuePrompt:
+        def __init__(self, answers):
+            self.answers = iter(answers)
+
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            del multiline
+            return next(self.answers)
+
+    user = await backend.create_user(User(username="flash-user"))
+    app.sync_current_user(user)
+    app.running = True
+    fresh = await backend.create_session(
+        Session(user_id=user.id, title="未命名会话", model_name="mock-chat")
+    )
+    app.prompt = QueuePrompt(["/menu"])
+    await app._run_chat_loop(fresh, None)
+    output = app.console.export_text()
+    feedback = "✅ 已创建会话：未命名会话"
+    header = "💬 Chat: 未命名会话"
+    assert output.count(feedback) == 1
+    assert output.index(feedback) < output.index(header)
+
+    app.console = Console(record=True, width=100)
+    app.screen.console = app.console
+    await backend.add_message(Message(session_id=fresh.id, role="human", content="existing"))
+    app.prompt = QueuePrompt(["/menu"])
+    await app._run_chat_loop(fresh, None)
+    assert feedback not in app.console.export_text()
+
+
+async def test_main_menu_invalid_feedback_redraws_before_complete_page(
+    app: TUIApplication, backend: SQLiteBackend
+) -> None:
+    class QueuePrompt:
+        def __init__(self):
+            self.answers = iter(["bad", "q"])
+
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            del multiline
+            return next(self.answers)
+
+    user = await backend.create_user(User(username="menu-user"))
+    app.sync_current_user(user)
+    app.prompt = QueuePrompt()
+    app.running = True
+    await app._main_menu_loop()
+    output = app.console.export_text()
+    error = "❌ 错误：无效选项，请输入 1-7 或 q"
+    assert output.count(error) == 1
+    assert output.rindex(error) < output.rindex("☰ 主菜单")
+    assert output.rindex("☰ 主菜单") < output.rindex("[q] 🚪 退出程序")
 
 
 def test_select_by_index_or_id_supports_index_and_id() -> None:

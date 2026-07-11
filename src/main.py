@@ -92,6 +92,7 @@ async def run_tui() -> int:
             storage,
             ChatEngineConfig.from_mapping(config),
             logger=structured_logger,
+            model_manager=model_manager,
         )
         app = TUIApplication(
             user_manager,
