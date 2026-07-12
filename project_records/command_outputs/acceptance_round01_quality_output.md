@@ -1,63 +1,62 @@
-# Acceptance Round 01 Quality Output
+# 第一轮验收质量输出
 
-Date: 2026-07-12 (Asia/Shanghai)
+日期：2026-07-12（Asia/Shanghai）
 
-## Required commands
+## 必须执行的命令
 
 ### `uv run python -m src.main --smoke`
 
-Exit code: `0`
+退出码：`0`
 
 ```text
-Smoke check passed: project scaffold is ready.
+冒烟检查通过：项目脚手架已就绪。
 ```
 
 ### `uv run ruff check .`
 
-Exit code: `0`
+退出码：`0`
 
 ```text
-All checks passed!
+全部检查通过。
 ```
 
 ### `uv run pytest -q`
 
-Exit code: `0`
+退出码：`0`
 
 ```text
 ........................................................................ [ 42%]
 s....................................................................... [ 85%]
 .........................                                                [100%]
-168 passed, 1 skipped in 8.74s
+168 项通过，1 项跳过，耗时 8.74 秒
 ```
 
-Result counts: 168 passed, 0 failed, 1 skipped, 0 warnings reported.
-The skipped test is the opt-in real MySQL integration test guarded by
-`RUN_MYSQL_TESTS=true`; no real MySQL connection was attempted.
+结果统计：168 项通过、0 项失败、1 项跳过，未报告警告。跳过项是由
+`RUN_MYSQL_TESTS=true` 控制的可选真实 MySQL 集成测试；本轮未尝试连接真实
+MySQL。
 
 ### `git status --ignored`
 
-Exit code: `0`. Summary:
+退出码：`0`。关键输出中文转述：
 
 ```text
-On branch master
-Modified baseline files:
+当前分支：master
+基线修改文件：
   src/core/model_manager.py
   tests/test_model_manager.py
   uv.lock
-Ignored runtime paths:
-  .env, .pytest_cache/, .ruff_cache/, .venv/, data/, logs/,
-  Python __pycache__/ directories
-No changes added to commit.
+已忽略的运行时路径：
+  .env、.pytest_cache/、.ruff_cache/、.venv/、data/、logs/、
+  各 Python __pycache__/ 目录
+没有改动被加入暂存区。
 ```
 
-The `.env` content was not read or printed. `git ls-files` showed only
-`.env.example` among the checked secret/runtime patterns; `.env` is ignored and
-not tracked.
+本轮未读取或打印 `.env` 内容。`git ls-files` 在所检查的敏感及运行时路径中
+仅返回 `.env.example`；`.env` 已被忽略且未被 Git 跟踪。
 
-### `git status --short --branch` (baseline)
+### `git status --short --branch`（基线）
 
-Exit code: `0`.
+退出码：`0`。
 
 ```text
 ## master
@@ -66,24 +65,23 @@ Exit code: `0`.
  M uv.lock
 ```
 
-## Environment
+## 环境信息
 
 ```text
-System Python: Python 3.9.13
-uv: uv 0.11.27
-uv-managed Python: Python 3.12.13
+系统 Python：Python 3.9.13
+uv：uv 0.11.27
+uv 管理的 Python：Python 3.12.13
 ```
 
-Key installed versions: `langchain 1.3.11`, `langchain-core 1.4.8`,
-`langchain-openai 1.3.2`, `aiosqlite 0.22.1`, `aiomysql 0.3.2`,
-`rich 15.0.0`, `prompt-toolkit 3.0.52`, `pydantic 2.13.4`,
-`pytest 9.1.1`, `pytest-asyncio 1.4.0`, and `ruff 0.15.20`.
+关键依赖版本：`langchain 1.3.11`、`langchain-core 1.4.8`、
+`langchain-openai 1.3.2`、`aiosqlite 0.22.1`、`aiomysql 0.3.2`、
+`rich 15.0.0`、`prompt-toolkit 3.0.52`、`pydantic 2.13.4`、
+`pytest 9.1.1`、`pytest-asyncio 1.4.0`、`ruff 0.15.20`。
 
-## Commands intentionally not executed
+## 有意未执行的命令
 
-- Real LLM/API connection: not executed because acceptance defaults to mock/fake
-  mode and must not expose or require API credentials.
-- Real MySQL integration: not executed because no authorized test database or
-  `RUN_MYSQL_TESTS=true` opt-in was provided.
-- Interactive manual TUI session: not executed because it could create user data;
-  smoke, TUI logic tests, and mock integration tests were used instead.
+- 真实 LLM/API 连接：验收默认使用 mock/fake 模式，不应暴露或要求 API 凭据。
+- 真实 MySQL 集成：未提供获准使用的测试数据库，也未设置
+  `RUN_MYSQL_TESTS=true`。
+- 交互式人工 TUI 会话：可能创建用户数据，因此改用冒烟检查、TUI 逻辑测试和
+  mock 集成测试。
