@@ -217,6 +217,32 @@ class ChatEngine:
         self._injected_model = None
         self._model = model
 
+    async def prepare_model(self, model_name: str) -> tuple[ModelDefinition, Any]:
+        """Build a target client without changing the active runtime state."""
+        if self.model_manager is None:
+            definition = ModelDefinition(
+                display_name=model_name,
+                model_name=model_name,
+                is_builtin=model_name.startswith("mock"),
+            )
+            model = self._model if self._model is not None else MockChatModel(model_name)
+            return definition, model
+        definition = await self.model_manager.get_model_by_name(model_name)
+        return definition, self.client_factory.create(definition, self.config)
+
+    def commit_prepared_model(self, definition: ModelDefinition, model: Any) -> None:
+        """Publish a previously prepared client using assignment-only operations."""
+        is_mock = definition.is_builtin and definition.model_name == "mock-chat"
+        self.model_name = definition.model_name
+        self.config.model_name = definition.model_name
+        self.config.mock_mode = is_mock
+        self._is_builtin_mock = is_mock
+        self._injected_model = None
+        self._model = model
+
+    def is_model_ready(self, model_name: str) -> bool:
+        return self.model_name == model_name and self._model is not None
+
     def parse_token_usage(
         self,
         prompt_messages: Sequence[BaseMessage],
@@ -324,6 +350,8 @@ class ModelClientFactory:
         if not definition.api_base_url or not definition.api_key_env_name:
             raise ChatEngineError("自定义模型缺少 API Base URL 或 API Key 环境变量名")
         secret = os.environ.get(definition.api_key_env_name)
+        if not secret and definition.api_key_env_name == "API_KEY":
+            secret = config.api_key
         if not secret:
             raise ChatEngineError(
                 f"自定义模型缺少环境变量 {definition.api_key_env_name}，请先配置密钥"

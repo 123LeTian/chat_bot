@@ -10,10 +10,11 @@ from src.core.chat_engine import (
     ChatEngineConfig,
     ChatEngineError,
     MockChatModel,
+    ModelClientFactory,
     SessionChatMessageHistory,
     estimate_tokens,
 )
-from src.models.schemas import Message, Preset, Session, User
+from src.models.schemas import Message, ModelDefinition, Preset, Session, User
 from src.storage import SQLiteBackend
 
 
@@ -204,3 +205,29 @@ async def test_default_tests_do_not_construct_real_api_model(backend: SQLiteBack
     await collect_events(engine, session.id, "默认测试")
 
     assert model.calls == 1
+
+
+def test_model_factory_uses_api_key_loaded_into_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured = {}
+
+    class FakeRealClient:
+        def __init__(self, **kwargs) -> None:
+            captured.update(kwargs)
+
+    monkeypatch.delenv("API_KEY", raising=False)
+    definition = ModelDefinition(
+        display_name="Provider",
+        model_name="provider-chat",
+        api_base_url="https://provider.invalid/v1",
+        api_key_env_name="API_KEY",
+        is_builtin=False,
+    )
+    config = ChatEngineConfig(mock_mode=False, api_key="fake-config-key")
+
+    client = ModelClientFactory(FakeRealClient).create(definition, config)
+
+    assert isinstance(client, FakeRealClient)
+    assert captured["api_key"] == "fake-config-key"
+    assert captured["model"] == "provider-chat"

@@ -90,7 +90,6 @@ def render_welcome_banner(console: Console) -> None:
                 "                  LANG-CHAIN",
                 "                   CHAT-BOT",
                 MAJOR,
-                "  ⚙️ 正在检查用户状态...",
             ]
         )
     )
@@ -241,10 +240,10 @@ def render_history_sessions(
     )
 
 
-def render_search_prompt(console: Console) -> None:
+def render_search_prompt(console: Console, user: User | None = None) -> None:
     console.print(
         _block(
-            "🔍 搜索消息",
+            f"🔍 搜索消息（当前用户：{user.username}）" if user else "🔍 搜索消息",
             ["搜索范围：当前用户的全部历史消息"],
         )
     )
@@ -255,6 +254,7 @@ def render_search_results(
     results: list[SearchResult],
     keyword: str = "",
     *,
+    user: User | None = None,
     start_index: int = 0,
     page: int = 1,
     total_pages: int = 1,
@@ -268,7 +268,8 @@ def render_search_results(
                 "",
             ]
         )
-    lines = [MAJOR, "  🔍 搜索结果", MINOR]
+    title = f"🔍 搜索结果（当前用户：{user.username}）" if user else "🔍 搜索结果"
+    lines = [MAJOR, f"  {title}", MINOR]
     if keyword:
         lines.extend([f'  关键词："{keyword}"', MINOR])
     lines.extend(f"  {line}" if line else "" for line in (rows or ["暂无匹配结果。"]))
@@ -411,10 +412,10 @@ def render_preset_detail(console: Console, preset: Preset, owner: str) -> None:
     )
 
 
-def render_export_menu(console: Console) -> None:
+def render_export_menu(console: Console, user: User | None = None) -> None:
     console.print(
         _block(
-            "📤 导出会话",
+            f"📤 导出会话（当前用户：{user.username}）" if user else "📤 导出会话",
             ["[1] 从历史会话选择导出", "[2] 导出当前用户全部会话", "[b] 返回主菜单"],
         )
     )

@@ -52,11 +52,24 @@ class PresetManager:
     async def initialize_builtin_presets(self) -> list[Preset]:
         loaded = await self._load_builtin_presets()
         existing = await self.storage.list_presets(None)
-        existing_names = {preset.name for preset in existing if preset.is_builtin}
+        existing_by_name = {preset.name: preset for preset in existing if preset.is_builtin}
         created: list[Preset] = []
 
         for item in loaded:
-            if item["name"] in existing_names:
+            current = existing_by_name.get(item["name"])
+            if current is not None:
+                if (
+                    current.description != item.get("description", "")
+                    or current.system_prompt != item["system_prompt"]
+                ):
+                    await self.storage.update_preset(
+                        current.model_copy(
+                            update={
+                                "description": item.get("description", ""),
+                                "system_prompt": item["system_prompt"],
+                            }
+                        )
+                    )
                 continue
             preset = await self.storage.create_preset(
                 Preset(
@@ -67,7 +80,7 @@ class PresetManager:
                     is_builtin=True,
                 )
             )
-            existing_names.add(preset.name)
+            existing_by_name[preset.name] = preset
             created.append(preset)
         return created
 

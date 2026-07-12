@@ -215,6 +215,38 @@ async def test_chat_stream_shows_waiting_then_replaces_it_for_done_only(monkeypa
     assert lifecycle[0] == "start" and lifecycle.count("stop") >= 1
 
 
+async def test_chat_waiting_block_includes_model_and_preset_label(monkeypatch) -> None:
+    waiting_blocks = []
+
+    class FakeLive:
+        def __init__(self, renderable, **kwargs) -> None:
+            del kwargs
+            waiting_blocks.append(renderable.plain)
+
+        def start(self) -> None:
+            pass
+
+        def stop(self) -> None:
+            pass
+
+    monkeypatch.setattr("src.ui.tui.chat_view.Live", FakeLive)
+
+    async def events() -> AsyncIterator[ChatStreamEvent]:
+        yield ChatStreamEvent(type="done", content="完成", model_name="deepseek-v4-pro")
+
+    preset = Preset(name="代码专家", system_prompt="认真编码", is_builtin=True)
+    await render_chat_stream(
+        Console(record=True, width=80),
+        events(),
+        model_name="deepseek-v4-pro",
+        preset=preset,
+    )
+
+    assert waiting_blocks == [
+        "  [ AI ] (deepseek-v4-pro | 代码专家 (内置))\n  thinking..."
+    ]
+
+
 async def test_chat_stream_stops_waiting_when_source_raises(monkeypatch) -> None:
     lifecycle: list[str] = []
 
@@ -481,6 +513,17 @@ def test_welcome_banner_exists() -> None:
     output = console.export_text()
     assert "LANG-CHAIN" in output
     assert "CHAT-BOT" in output
+
+
+def test_startup_status_cycles_one_two_three_dots() -> None:
+    from src.ui.tui.app import _startup_status_text
+
+    assert [_startup_status_text(dots) for dots in (1, 2, 3, 1)] == [
+        "  ⚙️ 正在检查用户状态.",
+        "  ⚙️ 正在检查用户状态..",
+        "  ⚙️ 正在检查用户状态...",
+        "  ⚙️ 正在检查用户状态.",
+    ]
 
 
 def test_main_menu_screen_exists() -> None:
@@ -988,6 +1031,150 @@ def test_export_multi_selection_parser_is_stable_and_strict() -> None:
         parse_index_selection("1,6", 5)
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("1，3，4", [0, 2, 3]),
+        ("1; 3；4", [0, 2, 3]),
+        ("2－4", [1, 2, 3]),
+        ("1，3-5, 3", [0, 2, 3, 4]),
+    ],
+)
+def test_export_parser_accepts_unicode_separators(raw, expected) -> None:
+    from src.ui.tui.app import parse_index_selection
+
+    assert parse_index_selection(raw, 5) == expected
+
+
+@pytest.mark.parametrize("raw", ["1,,2", "2-1", "0", "-1", "x", "1,6"])
+def test_export_parser_rejects_invalid_segments(raw) -> None:
+    from src.ui.tui.app import parse_index_selection
+
+    with pytest.raises(ValueError):
+        parse_index_selection(raw, 5)
+
+
+async def test_model_switch_persistence_failure_keeps_engine_and_storage(
+    app: TUIApplication, backend: SQLiteBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = await backend.create_user(User(username="atomic-switch"))
+    app.sync_current_user(user)
+    session = await backend.create_session(
+        Session(user_id=user.id, title="atomic", model_name="mock-chat")
+    )
+
+    async def fail_persistence(_session_id: str, _model_name: str):
+        raise OSError("fake storage failure")
+
+    monkeypatch.setattr(app.session_manager, "switch_session_model", fail_persistence)
+    result = await app.switch_chat_model(session, "mock-next")
+
+    stored = await backend.get_session(session.id)
+    assert result is None
+    assert app.chat_engine.model_name == "mock-chat"
+    assert session.model_name == "mock-chat"
+    assert stored is not None and stored.model_name == "mock-chat"
+    assert "traceback" not in app.console.export_text().lower()
+
+
+async def test_help_model_switch_factory_runtime_error_is_controlled(
+    app: TUIApplication, backend: SQLiteBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["/model", "2"])
+
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            del multiline
+            return next(self.answers)
+
+    class BrokenFactory:
+        def create(self, _definition, _config):
+            raise RuntimeError("secret-bearing third-party failure")
+
+    user = await backend.create_user(User(username="factory-failure"))
+    app.sync_current_user(user)
+    session = await backend.create_session(
+        Session(user_id=user.id, title="still alive", model_name="mock-chat")
+    )
+    app._current_session = session
+    app.prompt = QueuePrompt()  # type: ignore[assignment]
+    app.chat_engine.model_manager = app.model_manager
+    app.chat_engine.client_factory = BrokenFactory()
+
+    await app._run_help_page(session, None)
+
+    stored = await backend.get_session(session.id)
+    output = app.console.export_text()
+    assert "客户端无法初始化" in output
+    assert "secret-bearing" not in output
+    assert "Traceback" not in output
+    assert output.count("💬 Chat: still alive (mock-chat | 不使用预设)") >= 1
+    assert app.chat_engine.model_name == "mock-chat"
+    assert stored is not None and stored.model_name == "mock-chat"
+
+
+async def test_entering_chat_with_unavailable_model_is_controlled(
+    app: TUIApplication, backend: SQLiteBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.core.chat_engine import ChatEngineError
+
+    user = await backend.create_user(User(username="unavailable-entry"))
+    app.sync_current_user(user)
+    session = await backend.create_session(
+        Session(user_id=user.id, title="unavailable", model_name="missing-key-model")
+    )
+
+    async def fail_prepare(_model_name: str):
+        raise ChatEngineError("缺少环境变量 API_KEY")
+
+    monkeypatch.setattr(app.chat_engine, "prepare_model", fail_prepare)
+    await app._run_chat_loop(session, None)
+    app._begin_page()
+
+    output = app.console.export_text()
+    assert "模型不可用：缺少环境变量 API_KEY" in output
+    assert "Traceback" not in output
+    assert app._current_session is None
+
+
+async def test_unknown_chat_command_flash_precedes_complete_redrawn_chat_page(
+    app: TUIApplication, backend: SQLiteBackend
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["/menu'", "/menu"])
+            self.messages = []
+
+        async def ask(self, message: str, *, multiline: bool = False) -> str:
+            del multiline
+            self.messages.append(message)
+            return next(self.answers)
+
+    user = await backend.create_user(User(username="unknown-command"))
+    app.sync_current_user(user)
+    app.running = True
+    session = await backend.create_session(
+        Session(user_id=user.id, title="你好", model_name="mock-chat")
+    )
+    preset = await backend.create_preset(
+        Preset(name="代码专家", system_prompt="认真编码", is_builtin=True)
+    )
+    app.prompt = QueuePrompt()  # type: ignore[assignment]
+
+    await app._run_chat_loop(session, preset)
+
+    output = app.console.export_text()
+    error = "错误：未知命令：/menu'，输入 /help 查看帮助"
+    header = "💬 Chat: 你好 (mock-chat | 代码专家 (内置))"
+    error_index = output.index(error)
+    redrawn_header_index = output.index(header, error_index)
+    assert error_index < redrawn_header_index
+    assert output.count(error) == 1
+    assert len(app.prompt.messages) == 2  # type: ignore[union-attr]
+    assert all("输入消息" in message for message in app.prompt.messages)  # type: ignore[union-attr]
+
+
 def test_history_and_export_show_canonical_actions() -> None:
     from src.ui.tui.screens import render_export_menu, render_history_sessions
 
@@ -1246,6 +1433,33 @@ async def test_model_connection_failure_is_red_error_not_green_success(
     assert output.count("错误：无法连接该模型") == 1
     assert "✅ 模型连接测试失败" not in output
     assert [level.value for level in rendered_levels] == ["error"]
+
+
+async def test_connection_probe_uses_valid_minimal_human_message(
+    app: TUIApplication,
+) -> None:
+    from langchain_core.messages import HumanMessage
+
+    captured = []
+
+    class RejectsEmptyMessagesClient:
+        async def astream(self, messages):
+            captured.extend(messages)
+            if not messages:
+                raise ValueError("messages must not be empty")
+            yield type("Chunk", (), {"content": ""})()
+
+    class RecordingFactory:
+        def create(self, _definition, _config):
+            return RejectsEmptyMessagesClient()
+
+    app.chat_engine.client_factory = RecordingFactory()
+    definition = type("Definition", (), {})()
+
+    assert await app._probe_model_connection(definition, "unused-secret") is True
+    assert len(captured) == 1
+    assert isinstance(captured[0], HumanMessage)
+    assert "OK" in str(captured[0].content)
 
 
 async def test_normal_prompt_explicitly_disables_password_mode_after_secret(

@@ -5,12 +5,16 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import AsyncIterable, Awaitable, Callable, Mapping
+from contextlib import suppress
 from typing import Any
 
+from langchain_core.messages import HumanMessage
 from prompt_toolkit import PromptSession
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.patch_stdout import patch_stdout
 from rich.console import Console
+from rich.live import Live
+from rich.text import Text
 
 from src.core import (
     ChatEngine,
@@ -182,15 +186,42 @@ class TUIApplication(UIProtocol):
         render_welcome_banner(self.console)
         started = self.clock()
 
+        status = Live(
+            Text(_startup_status_text(3)),
+            console=self.console,
+            transient=True,
+            refresh_per_second=10,
+        )
+        status.start()
+
+        async def animate_status() -> None:
+            dots = 1
+            while True:
+                status.update(Text(_startup_status_text(dots)), refresh=True)
+                dots = dots % 3 + 1
+                await asyncio.sleep(0.4)
+
+        animation = asyncio.create_task(animate_status())
+
         # The status banner must be visible before the real storage query.
         try:
             users = await self.user_manager.list_users()
+            remaining = max(0.0, self.startup_min_seconds - (self.clock() - started))
+            if remaining:
+                await self.sleeper(remaining)
         except Exception as exc:
+            animation.cancel()
+            with suppress(asyncio.CancelledError):
+                await animation
+            status.stop()
             self.console.print(build_error_panel(f"用户状态检查失败：{exc}"))
             return
-        remaining = max(0.0, self.startup_min_seconds - (self.clock() - started))
-        if remaining:
-            await self.sleeper(remaining)
+        finally:
+            if not animation.done():
+                animation.cancel()
+                with suppress(asyncio.CancelledError):
+                    await animation
+            status.stop()
         current = self.user_manager.current_user
         if current is not None and any(user.id == current.id for user in users):
             self.sync_current_user(current)
@@ -313,6 +344,10 @@ class TUIApplication(UIProtocol):
         if model_name is None:
             return  # 返回主菜单
 
+        prepared = await self._prepare_model_for_chat(model_name)
+        if prepared is None:
+            return
+
         # 2. 选择预设
         preset = await self._flow_select_preset(model_name)
         if preset is ...:
@@ -327,6 +362,7 @@ class TUIApplication(UIProtocol):
         )
         self._current_session = session
         self._current_preset = preset
+        self.chat_engine.commit_prepared_model(*prepared)
 
         # 4. 进入聊天
         await self._run_chat_loop(session, preset)
@@ -406,12 +442,18 @@ class TUIApplication(UIProtocol):
         """聊天主循环。"""
         user = self.user_manager.require_current_user()
         self._current_session = session
+        self._current_preset = preset
 
         # Existing conversations restore a bounded recent context once.
         messages = await self.session_manager.list_messages(session.id)
         if not messages:
             self._flash(FlashLevel.SUCCESS, f"已创建会话：{session.title}")
-        await self.chat_engine.select_model(session.model_name)
+        if not self.chat_engine.is_model_ready(session.model_name):
+            prepared = await self._prepare_model_for_chat(session.model_name)
+            if prepared is None:
+                self._current_session = None
+                return
+            self.chat_engine.commit_prepared_model(*prepared)
         self._begin_page()
         render_chat_header(self.console, session, user, preset)
         if messages:
@@ -488,7 +530,7 @@ class TUIApplication(UIProtocol):
 
         if name == "export":
             await self._export_current_session(session)
-            return None
+            return "chat_refreshed"
 
         if name == "model":
             updated = await self._switch_model_in_chat(session, args)
@@ -525,8 +567,13 @@ class TUIApplication(UIProtocol):
         if name == "help":
             return await self._run_help_page(session, preset)
 
-        self.console.print(build_error_panel(f"未知命令：/{name}，输入 /help 查看帮助"))
-        return None
+        self._redraw_chat_feedback(
+            FlashLevel.ERROR,
+            f"错误：未知命令：/{name}，输入 /help 查看帮助",
+            session,
+            preset,
+        )
+        return "chat_refreshed"
 
     async def _run_help_page(self, session: Session, preset: Preset | None) -> str | None:
         """Show help as an independent page and restore a stable chat view."""
@@ -538,7 +585,9 @@ class TUIApplication(UIProtocol):
                 break
             command = parse_chat_command(value)
             if command is None:
-                self.console.print(build_error_panel("请输入帮助页中的命令，或输入 b 返回。"))
+                self._flash(FlashLevel.ERROR, "错误：请输入帮助页中的命令，或输入 b 返回。")
+                self._begin_page()
+                render_help_panel(self.console)
                 continue
             if command.name == "help":  # type: ignore[attr-defined]
                 continue
@@ -578,9 +627,13 @@ class TUIApplication(UIProtocol):
     async def _export_current_session(self, session: Session) -> None:
         try:
             path = await self.session_manager.export_session_markdown(session.id)
-            self.console.print(build_success_panel(f"导出成功\n路径：{path}"))
+            self._redraw_chat_feedback(
+                FlashLevel.SUCCESS, f"导出成功，路径：{path}", session, self._current_preset
+            )
         except Exception as exc:
-            self.console.print(build_error_panel(f"导出失败：{exc}"))
+            self._redraw_chat_feedback(
+                FlashLevel.ERROR, f"错误：导出失败：{exc}", session, self._current_preset
+            )
 
     async def _switch_model_in_chat(self, session: Session, model_name: str) -> Session | None:
         if not model_name:
@@ -594,7 +647,9 @@ class TUIApplication(UIProtocol):
             )
             model_name = selected or ""
         if not model_name:
-            self.console.print(build_error_panel("模型名称不能为空。"))
+            self._redraw_chat_feedback(
+                FlashLevel.ERROR, "错误：模型名称不能为空。", session, self._current_preset
+            )
             return None
         return await self.switch_chat_model(session, model_name)
 
@@ -609,6 +664,22 @@ class TUIApplication(UIProtocol):
             session,
             self.user_manager.require_current_user(),
             self._current_preset,
+        )
+
+    def _redraw_chat_feedback(
+        self,
+        level: FlashLevel,
+        text: str,
+        session: Session,
+        preset: Preset | None,
+    ) -> None:
+        self._flash(level, text)
+        self._begin_page()
+        render_chat_header(
+            self.console,
+            self._current_session or session,
+            self.user_manager.require_current_user(),
+            self._current_preset if self._current_session is not None else preset,
         )
 
     async def _process_chat_turn(
@@ -626,7 +697,11 @@ class TUIApplication(UIProtocol):
             self._current_session = session
 
             stream = self.chat_engine.stream_chat(session.id, user_input, preset)
-            result = await render_chat_stream(self.console, stream)
+            turn_model = session.model_name
+            turn_preset = preset
+            result = await render_chat_stream(
+                self.console, stream, model_name=turn_model, preset=turn_preset
+            )
             await self.session_manager.save_ai_message_after_stream(
                 session.id,
                 result.content,
@@ -639,8 +714,12 @@ class TUIApplication(UIProtocol):
             )
             self.console.print(_format_turn_token_usage(result.token_stats, total), style="dim")
         except (ChatEngineError, ValueError) as exc:
-            self.console.print(build_error_panel(f"模型请求失败：{exc}"))
-            self.console.print(build_info_panel("你的消息已保存，可以稍后重试。", "提示"))
+            self._redraw_chat_feedback(
+                FlashLevel.ERROR,
+                f"错误：模型请求失败：{exc}。你的消息已保存，可以稍后重试。",
+                session,
+                preset,
+            )
 
     # ── 历史会话 ─────────────────────────────────────────────
 
@@ -667,13 +746,11 @@ class TUIApplication(UIProtocol):
             start = page * page_size
             visible_sessions = sessions[start : start + page_size]
 
-            self.screen.begin_screen()
             if feedback is not None:
-                if feedback.startswith("⚠️"):
-                    self.console.print(feedback)
-                else:
-                    self.console.print(build_success_panel(feedback))
+                level = FlashLevel.WARNING if feedback.startswith("⚠️") else FlashLevel.SUCCESS
+                self._flash(level, feedback.removeprefix("⚠️ "))
                 feedback = None
+            self._begin_page()
             render_history_sessions(
                 self.console,
                 visible_sessions,
@@ -728,11 +805,11 @@ class TUIApplication(UIProtocol):
                 await self._load_session_by_index(sessions, choice)
                 continue
 
-            self.console.print(build_error_panel(f"无效操作：{choice}"))
+            self._flash(FlashLevel.ERROR, f"错误：无效操作：{choice}")
 
     async def _load_session_by_index(self, sessions: list[Session], choice: str) -> None:
         if not choice.isdigit():
-            self.console.print(build_error_panel("请输入有效序号。"))
+            self._flash(FlashLevel.ERROR, "错误：请输入有效序号。")
             return
         index = int(choice) - 1
         if 0 <= index < len(sessions):
@@ -740,15 +817,15 @@ class TUIApplication(UIProtocol):
             preset = await self.preset_manager.resolve_preset(session.preset_id)
             await self._run_chat_loop(session, preset)
         else:
-            self.console.print(build_error_panel("序号超出范围。"))
+            self._flash(FlashLevel.ERROR, "错误：序号超出范围。")
 
     async def _delete_session_by_index(self, sessions: list[Session], choice: str) -> str | None:
         if not choice.isdigit():
-            self.console.print(build_error_panel("请输入有效序号。"))
+            self._flash(FlashLevel.ERROR, "错误：请输入有效序号。")
             return None
         index = int(choice) - 1
         if not (0 <= index < len(sessions)):
-            self.console.print(build_error_panel("序号超出范围。"))
+            self._flash(FlashLevel.ERROR, "错误：序号超出范围。")
             return None
 
         session = sessions[index]
@@ -762,30 +839,30 @@ class TUIApplication(UIProtocol):
         confirm = (await self.prompt_once("  ▶ 输入大写 DELETE 确认，直接回车取消：")).strip()
 
         if confirm != "DELETE":
-            self.console.print(build_info_panel("已取消删除。"))
+            self._flash(FlashLevel.INFO, "已取消删除。")
             return None
 
         try:
             await self.session_manager.delete_session(session.id, confirm=True)
             return "会话已删除。"
         except ValueError as exc:
-            self.console.print(build_error_panel(str(exc)))
+            self._flash(FlashLevel.ERROR, f"错误：{exc}")
             return None
 
     async def _rename_session_by_index(self, sessions: list[Session], choice: str) -> str | None:
         if not choice.isdigit():
-            self.console.print(build_error_panel("请输入有效序号。"))
+            self._flash(FlashLevel.ERROR, "错误：请输入有效序号。")
             return None
         index = int(choice) - 1
         if not (0 <= index < len(sessions)):
-            self.console.print(build_error_panel("序号超出范围。"))
+            self._flash(FlashLevel.ERROR, "错误：序号超出范围。")
             return None
 
         session = sessions[index]
         render_rename_session_prompt(self.console, session)
         new_title = (await self.prompt_once("  ▶ 请输入新标题：")).strip()
         if not new_title:
-            self.console.print(build_info_panel("已取消重命名。"))
+            self._flash(FlashLevel.INFO, "已取消重命名。")
             return None
 
         await self.session_manager.rename_session(session.id, new_title)
@@ -796,7 +873,7 @@ class TUIApplication(UIProtocol):
     async def _flow_search_messages(self) -> None:
         """搜索消息流程。"""
         self.screen.begin_screen()
-        render_search_prompt(self.console)
+        render_search_prompt(self.console, self.user_manager.require_current_user())
         keyword = (await self.prompt_once("  ▶ 请输入关键词，或输入 b 返回：")).strip()
         if not keyword or keyword.lower() == "b":
             return
@@ -817,6 +894,7 @@ class TUIApplication(UIProtocol):
                 self.console,
                 visible_results,
                 keyword,
+                user=self.user_manager.require_current_user(),
                 start_index=start,
                 page=page + 1,
                 total_pages=total_pages,
@@ -999,10 +1077,19 @@ class TUIApplication(UIProtocol):
     async def _probe_model_connection(self, definition: Any, secret: str | None) -> bool:
         del secret
         model = self.chat_engine.client_factory.create(definition, self.chat_engine.config)
-        chunks = []
-        async for chunk in model.astream([]):
-            chunks.append(str(getattr(chunk, "content", chunk)))
-        return bool("".join(chunks).strip())
+        probe_messages = [HumanMessage(content="连接测试：请仅回复 OK。")]
+        if hasattr(model, "astream"):
+            received = False
+            async for chunk in model.astream(probe_messages):
+                content = getattr(chunk, "content", chunk)
+                if not isinstance(content, (str, list)):
+                    return False
+                received = True
+            return received
+        if hasattr(model, "ainvoke"):
+            response = await model.ainvoke(probe_messages)
+            return isinstance(getattr(response, "content", response), (str, list))
+        return False
 
     async def _change_default_model(self, user: User) -> None:
         models = available_models(self.config, user.default_model)
@@ -1055,8 +1142,8 @@ class TUIApplication(UIProtocol):
     async def _flow_export(self) -> None:
         """导出会话流程。"""
         while True:
-            self.screen.begin_screen()
-            render_export_menu(self.console)
+            self._begin_page()
+            render_export_menu(self.console, self.user_manager.current_user)
             choice = route_export_menu_command(
                 await self.prompt_once("  ▶ 请选择导出方式 (1-2, b)：")
             )
@@ -1068,52 +1155,79 @@ class TUIApplication(UIProtocol):
             elif choice == "all":
                 await self._export_all()
             else:
-                self.console.print(build_error_panel("无效选项。"))
+                self._flash(FlashLevel.ERROR, "错误：无效选项。")
 
     async def _export_current(self) -> None:
         if self._current_session is None:
-            self.console.print(build_info_panel("当前没有活跃会话，请先创建或加载会话。"))
+            self._flash(FlashLevel.INFO, "当前没有活跃会话，请先创建或加载会话。")
             return
         try:
             path = await self.session_manager.export_session_markdown(self._current_session.id)
-            self.console.print(build_success_panel(f"导出成功\n路径：{path}"))
+            self._flash(FlashLevel.SUCCESS, f"导出成功，路径：{path}")
         except Exception as exc:
-            self.console.print(build_error_panel(f"导出失败：{exc}"))
+            self._flash(FlashLevel.ERROR, f"错误：导出失败：{exc}")
 
     async def _export_from_history(self) -> None:
         sessions = await self.session_manager.list_sessions()
         if not sessions:
-            self.console.print(build_info_panel("暂无可导出的会话。"))
+            self._flash(FlashLevel.INFO, "暂无可导出的会话。")
             return
-        self.console.print(build_sessions_table(sessions))
+        user = self.user_manager.require_current_user()
+        self.console.print("=" * 72)
+        self.console.print(f"  会话列表（当前用户：{user.username}）")
+        self.console.print("-" * 72)
+        for index, session in enumerate(sessions, 1):
+            self.console.print(f"  [{index}] {session.title}")
+            self.console.print(f"      模型: {session.model_name}")
+            self.console.print(
+                f"      创建: {session.created_at:%m-%d %H:%M} · "
+                f"更新: {session.updated_at:%m-%d %H:%M}"
+            )
         raw = await self.prompt_once("  ▸ 输入一个或多个会话序号（如 1,3,5 或 2-4），或 b 返回：")
         if raw.strip().lower() == "b":
             return
         try:
             indexes = parse_index_selection(raw, len(sessions))
         except ValueError as exc:
-            self.console.print(build_error_panel(str(exc)))
+            self._flash(FlashLevel.ERROR, f"错误：{exc}")
             return
         paths = []
+        failed = 0
         for index in indexes:
-            paths.append(await self.session_manager.export_session_markdown(sessions[index].id))
-        self.console.print(build_success_panel(f"已导出 {len(paths)} 个会话。"))
+            try:
+                paths.append(await self.session_manager.export_session_markdown(sessions[index].id))
+            except Exception:
+                failed += 1
+        if failed:
+            self._flash(
+                FlashLevel.ERROR,
+                f"错误：已导出 {len(paths)} 个会话，{failed} 个会话导出失败。",
+            )
+        else:
+            self._flash(FlashLevel.SUCCESS, f"已导出 {len(paths)} 个会话。")
 
     async def _export_all(self) -> None:
         sessions = await self.session_manager.list_sessions()
         if not sessions:
-            self.console.print(build_info_panel("暂无可导出的会话。"))
+            self._flash(FlashLevel.INFO, "暂无可导出的会话。")
             return
 
         exported = 0
+        failed = 0
         for session in sessions:
             try:
                 await self.session_manager.export_session_markdown(session.id)
                 exported += 1
-            except Exception as exc:
-                self.console.print(build_error_panel(f"导出 {session.title} 失败：{exc}"))
+            except Exception:
+                failed += 1
 
-        self.console.print(build_success_panel(f"已导出 {exported}/{len(sessions)} 个会话"))
+        if failed:
+            self._flash(
+                FlashLevel.ERROR,
+                f"错误：已导出 {exported}/{len(sessions)} 个会话，{failed} 个失败。",
+            )
+        else:
+            self._flash(FlashLevel.SUCCESS, f"已导出 {exported}/{len(sessions)} 个会话")
 
     # ── 用户管理 ─────────────────────────────────────────────
 
@@ -1124,10 +1238,10 @@ class TUIApplication(UIProtocol):
             user = self.user_manager.require_current_user()
             sessions = await self.session_manager.list_sessions()
 
-            self.screen.begin_screen()
             if feedback:
-                self.console.print(build_success_panel(feedback))
+                self._flash(FlashLevel.SUCCESS, feedback)
                 feedback = None
+            self._begin_page()
             render_user_management(self.console, user, len(sessions))
             choice = route_user_menu_command(await self.prompt_once("  ▸ 请选择功能 (1-3, b)："))
 
@@ -1149,12 +1263,12 @@ class TUIApplication(UIProtocol):
                 if deleted:
                     feedback = f"{deleted.username}用户已删除。"
             else:
-                self.console.print(build_error_panel("无效选项。"))
+                self._flash(FlashLevel.ERROR, "错误：无效选项。")
 
     async def _switch_user_flow(self) -> User | None:
         users = await self.user_manager.list_users()
         if not users:
-            self.console.print(build_info_panel("没有其他用户。"))
+            self._flash(FlashLevel.INFO, "没有其他用户。")
             return None
 
         self.screen.begin_screen()
@@ -1166,7 +1280,7 @@ class TUIApplication(UIProtocol):
 
         user = select_by_index_or_id(users, choice, id_attr="username")
         if user is None:
-            self.console.print(build_error_panel("没有找到对应用户。"))
+            self._flash(FlashLevel.ERROR, "错误：没有找到对应用户。")
             return None
 
         selected = await self.user_manager.switch_user(user.username)
@@ -1180,7 +1294,7 @@ class TUIApplication(UIProtocol):
         self.console.print("-" * 72)
         username = (await self.prompt_once("  ▶ 请输入用户名：")).strip()
         if not username:
-            self.console.print(build_error_panel("用户名不能为空。"))
+            self._flash(FlashLevel.ERROR, "错误：用户名不能为空。")
             return None
         return await self.user_manager.create_user(username, switch=False)
 
@@ -1198,13 +1312,13 @@ class TUIApplication(UIProtocol):
             return None, False
         selected = select_by_index_or_id(users, raw, id_attr="username")
         if selected is None:
-            self.console.print(build_error_panel("没有找到对应用户。"))
+            self._flash(FlashLevel.ERROR, "错误：没有找到对应用户。")
             return None, False
         self.console.print("  ⚠️ 此操作将永久删除该用户及其全部数据，且无法恢复。")
         expected = f"DELETE {selected.username.upper()}"
         confirm = (await self.prompt_once(f"  ▶ 输入 {expected} 确认：")).strip()
         if confirm != expected:
-            self.console.print(build_info_panel("已取消删除。"))
+            self._flash(FlashLevel.INFO, "已取消删除。")
             return None, False
         current = self.user_manager.current_user
         was_current = current is not None and current.id == selected.id
@@ -1397,11 +1511,69 @@ class TUIApplication(UIProtocol):
         if not model_name:
             await self.show_error("模型名称不能为空。")
             return None
-        await self.chat_engine.select_model(model_name)
-        updated = await self.session_manager.switch_session_model(session.id, model_name)
+        try:
+            definition, client = await self.chat_engine.prepare_model(model_name)
+            updated = await self.session_manager.switch_session_model(
+                session.id, definition.model_name
+            )
+        except (ChatEngineError, ValueError, OSError, TimeoutError) as exc:
+            self._flash(FlashLevel.ERROR, f"错误：模型切换失败：{exc}")
+            self._begin_page()
+            render_chat_header(
+                self.console,
+                session,
+                self.user_manager.require_current_user(),
+                self._current_preset,
+            )
+            return None
+        except Exception as exc:
+            logger = self.chat_engine.logger
+            if logger is not None:
+                logger.log_event(
+                    "model_switch_failed",
+                    "模型切换发生未预期错误",
+                    level="ERROR",
+                    error_type=type(exc).__name__,
+                    target_model=model_name,
+                )
+            self._flash(
+                FlashLevel.ERROR,
+                "错误：模型切换失败，客户端无法初始化，请检查模型地址和密钥配置。",
+            )
+            self._begin_page()
+            render_chat_header(
+                self.console,
+                session,
+                self.user_manager.require_current_user(),
+                self._current_preset,
+            )
+            return None
+        self.chat_engine.commit_prepared_model(definition, client)
         session.model_name = updated.model_name
         self._current_session = updated
         return updated
+
+    async def _prepare_model_for_chat(self, model_name: str) -> tuple[Any, Any] | None:
+        try:
+            return await self.chat_engine.prepare_model(model_name)
+        except (ChatEngineError, ValueError, OSError, TimeoutError) as exc:
+            self._flash(FlashLevel.ERROR, f"错误：模型不可用：{exc}")
+            return None
+        except Exception as exc:
+            logger = self.chat_engine.logger
+            if logger is not None:
+                logger.log_event(
+                    "model_prepare_failed",
+                    "模型客户端初始化发生未预期错误",
+                    level="ERROR",
+                    error_type=type(exc).__name__,
+                    target_model=model_name,
+                )
+            self._flash(
+                FlashLevel.ERROR,
+                "错误：模型不可用，请检查模型地址和密钥配置。",
+            )
+            return None
 
     async def run_chat_turn(self, session: Session, user_input: str, preset: Preset | None) -> None:
         """兼容旧接口——供测试调用。"""
@@ -1412,10 +1584,10 @@ class TUIApplication(UIProtocol):
         while True:
             presets = list(await self.preset_manager.list_presets(include_none=False))
             user = self.user_manager.require_current_user()
-            self.screen.begin_screen()
             if feedback:
-                self.console.print(build_success_panel(feedback))
+                self._flash(FlashLevel.SUCCESS, feedback)
                 feedback = None
+            self._begin_page()
             render_preset_management(self.console, user, presets)
             action = (await self.prompt_once("  ▶ 请输入操作指令：")).strip().lower()
             if action == "b":
@@ -1442,7 +1614,7 @@ class TUIApplication(UIProtocol):
                     await self.preset_manager.set_user_default(selected.id)
                     feedback = f"默认会话预设已更新为：{selected.name}"
             else:
-                self.console.print(build_error_panel("无效操作，请输入 c/a/e/d/b。"))
+                self._flash(FlashLevel.ERROR, "错误：无效操作，请输入 c/a/e/d/b。")
 
     async def show_preset_detail(self, presets: list[Preset]) -> None:
         raw = await self.prompt_once("  ▶ 请输入要查看的预设序号：")
@@ -1499,7 +1671,7 @@ class TUIApplication(UIProtocol):
             await self.show_error("没有找到对应预设。")
             return False
         if preset.is_builtin:
-            self.console.print(build_error_panel("系统内置预设为只读，不能编辑。"))
+            self._flash(FlashLevel.ERROR, "错误：系统内置预设为只读，不能编辑。")
             return False
         self.screen.begin_screen()
         render_preset_form(self.console, "✏️ 编辑自定义预设")
@@ -1527,7 +1699,7 @@ class TUIApplication(UIProtocol):
             await self.show_error("没有找到对应预设。")
             return False
         if preset.is_builtin:
-            self.console.print(build_error_panel("系统内置预设为只读，不能删除。"))
+            self._flash(FlashLevel.ERROR, "错误：系统内置预设为只读，不能删除。")
             return False
         confirm = await self.prompt_once(f"  ▶ 确认删除预设 {preset.name}，请输入大写 DELETE：")
         if confirm.strip() != "DELETE":
@@ -1619,6 +1791,10 @@ def select_by_index_or_id(items: list[Any], raw_choice: str, *, id_attr: str = "
     return None
 
 
+def _startup_status_text(dots: int) -> str:
+    return f"  ⚙️ 正在检查用户状态{'.' * max(1, min(dots, 3))}"
+
+
 def available_models(config: Mapping[str, Any], default_model: str) -> list[str]:
     llm_config = config.get("llm", {}) if isinstance(config, Mapping) else {}
     models = llm_config.get("models", []) if isinstance(llm_config, Mapping) else []
@@ -1637,9 +1813,12 @@ def available_models(config: Mapping[str, Any], default_model: str) -> list[str]
 
 def parse_index_selection(raw: str, size: int) -> list[int]:
     """Parse stable, deduplicated 1-based indexes and inclusive ranges."""
-    normalized = raw.replace(",", " ").strip()
+    normalized = raw.translate(str.maketrans({"，": ",", "；": ";", "－": "-"})).strip()
     if not normalized:
         raise ValueError("请至少输入一个会话序号。")
+    if any(not part.strip() for part in normalized.replace(";", ",").split(",")):
+        raise ValueError("序号之间不能包含空片段。")
+    normalized = normalized.replace(",", " ").replace(";", " ")
     selected: list[int] = []
     for part in normalized.split():
         if "-" in part:

@@ -49,6 +49,33 @@ async def test_initialize_builtin_presets_is_idempotent(backend, presets_file) -
     assert all(preset.is_builtin for preset in builtins)
 
 
+async def test_initialize_updates_builtin_in_place_without_touching_custom(
+    backend, presets_file
+) -> None:
+    user = await UserManager(backend).create_user("sync-user")
+    manager = PresetManager(backend, {"presets_path": str(presets_file)})
+    manager.set_current_user(user)
+    await manager.initialize_builtin_presets()
+    builtin = next(item for item in await backend.list_presets(None) if item.name == "翻译助手")
+    custom = await manager.create_custom_preset("翻译助手", "我的私有规则", "私有描述")
+    presets_file.write_text(
+        """presets:
+  - name: 翻译助手
+    description: 新描述
+    system_prompt: 新的完整系统规则。
+""",
+        encoding="utf-8",
+    )
+
+    await manager.initialize_builtin_presets()
+    updated = await backend.get_preset(builtin.id)
+    untouched = await backend.get_preset(custom.id)
+
+    assert updated is not None and updated.id == builtin.id
+    assert (updated.description, updated.system_prompt) == ("新描述", "新的完整系统规则。")
+    assert untouched is not None and untouched.system_prompt == "我的私有规则"
+
+
 async def test_custom_preset_create_edit_delete_and_no_preset_support(
     backend,
     presets_file,

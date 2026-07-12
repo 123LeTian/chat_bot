@@ -99,3 +99,16 @@ Step 9 review basis: original requirements document `docs/需求说明文档.md`
 | 4 敏感表单 | 密钥输入提示前验证 URL/变量名 | 模型校验与无同步输入测试 | 已测试 |
 | 5 环境文件初始化 | `_ensure_dotenv_structure` 原子补缺 | `test_dotenv_is_created_from_template_and_custom_key_is_added` | 已测试 |
 | 6 连接失败 | `test_connection` 受控返回 | `test_connection_probe_exceptions_are_controlled` | 已测试 |
+
+## Debug Round 07：第六次人工测试交互与可靠性修复
+
+| 分组 | 运行时实现 | 回归证据 | 状态 |
+|---|---|---|---|
+| A thinking 生命周期 | `src/ui/tui/chat_view.py` 动画 task、非空首 chunk 判定、finally 清理 | `tests/test_tui_logic.py` 流生命周期测试 | 已测试 |
+| B 原子模型切换 | `ChatEngine.prepare_model/commit_prepared_model`、`TUIApplication.switch_chat_model` | 成功切换及 `test_model_switch_persistence_failure_keeps_engine_and_storage` | 已测试 |
+| C 连接探测 | 统一 `ModelClientFactory`，兼容 `astream/ainvoke` 和有效空文本 | `tests/test_model_manager.py`、连接反馈 TUI 测试 | 已测试 |
+| D 完整预设与同步注入 | `config/presets.yaml`、`PresetManager.initialize_builtin_presets`、`ChatEngine.build_messages` | `tests/test_preset_manager.py`、`tests/test_chat_engine.py` | 已测试 |
+| E AI 模型/预设标签 | `render_chat_stream` 的轮次快照标签、`format_preset_name` | TUI 流渲染和预设格式测试 | 已测试 |
+| F 一次性反馈 | `_flash/_begin_page` 覆盖模型、预设、导出重绘路径 | flash 顺序、单次消费和连接错误测试 | 已测试 |
+| G 中英文批量序号 | `parse_index_selection` 局部 Unicode 规范化和严格校验 | Unicode/非法输入参数化测试 | 已测试 |
+| H 用户上下文和长列表顺序 | 搜索/导出 renderer 传 User；导出标题先于条目 | 页面渲染及导出顺序测试 | 已测试 |
