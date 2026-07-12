@@ -245,6 +245,6 @@ class PresetManager:
             )
         return presets
 
-    def _log(self, event: str, message: str, **fields: object) -> None:
+    async def _log(self, event: str, message: str, **fields: object) -> None:
         if self.logger is not None:
-            self.logger.log_event(event, message, **fields)
+            await self.logger.log_event(event, message, **fields)

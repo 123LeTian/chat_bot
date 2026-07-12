@@ -1529,7 +1529,7 @@ class TUIApplication(UIProtocol):
         except Exception as exc:
             logger = self.chat_engine.logger
             if logger is not None:
-                logger.log_event(
+                await logger.log_event(
                     "model_switch_failed",
                     "模型切换发生未预期错误",
                     level="ERROR",
@@ -1562,7 +1562,7 @@ class TUIApplication(UIProtocol):
         except Exception as exc:
             logger = self.chat_engine.logger
             if logger is not None:
-                logger.log_event(
+                await logger.log_event(
                     "model_prepare_failed",
                     "模型客户端初始化发生未预期错误",
                     level="ERROR",

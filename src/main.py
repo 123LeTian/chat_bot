@@ -104,6 +104,7 @@ async def run_tui() -> int:
         )
         await app.start()
     finally:
+        await structured_logger.close()
         await storage.close()
     return 0
 

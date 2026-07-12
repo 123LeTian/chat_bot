@@ -101,12 +101,12 @@ class SessionManager:
                 preset_id=preset_id,
             )
         )
-        self._log("session_created", "会话已创建", user_id=user.id, session_id=session.id)
+        await self._log("session_created", "会话已创建", user_id=user.id, session_id=session.id)
         return session
 
     async def get_session(self, session_id: str) -> Session:
         session = await self._get_owned_session(session_id)
-        self._log(
+        await self._log(
             "session_loaded",
             "会话已加载",
             user_id=self.require_current_user().id,
@@ -148,7 +148,9 @@ class SessionManager:
             raise ValueError("删除会话必须传入 confirm=True")
         session = await self._get_owned_session(session_id)
         await self.storage.delete_session(session_id)
-        self._log("session_deleted", "会话已删除", user_id=session.user_id, session_id=session_id)
+        await self._log(
+            "session_deleted", "会话已删除", user_id=session.user_id, session_id=session_id
+        )
 
     async def save_user_message_before_llm(
         self,
@@ -167,7 +169,7 @@ class SessionManager:
                 prompt_tokens=prompt_tokens,
             )
         )
-        self._log(
+        await self._log(
             "message_saved",
             "用户消息已保存",
             user_id=session.user_id,
@@ -197,7 +199,7 @@ class SessionManager:
                 completion_tokens=completion_tokens,
             )
         )
-        self._log(
+        await self._log(
             "message_saved",
             "AI 消息已保存",
             user_id=session.user_id,
@@ -219,7 +221,7 @@ class SessionManager:
                 collected.append(chunk)
         except Exception:
             logger.exception("AI 流式回复失败，已保留用户消息。session_id=%s", session_id)
-            self._log(
+            await self._log(
                 "llm_call_failed",
                 "AI 流式回复失败，已保留用户消息",
                 level="ERROR",
@@ -315,7 +317,7 @@ class SessionManager:
         export_path = export_dir / filename
         markdown = self._build_markdown(session, messages, preset_name)
         await asyncio.to_thread(self._write_text, export_path, markdown)
-        self._log(
+        await self._log(
             "export_created",
             "会话 Markdown 已导出",
             user_id=user.id,
@@ -372,6 +374,6 @@ class SessionManager:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
 
-    def _log(self, event: str, message: str, **fields: object) -> None:
+    async def _log(self, event: str, message: str, **fields: object) -> None:
         if self.logger is not None:
-            self.logger.log_event(event, message, **fields)
+            await self.logger.log_event(event, message, **fields)

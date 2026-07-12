@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -34,8 +35,10 @@ class StructuredLogger:
         self.app_log = str(logging_config.get("app_log", "app.jsonl"))
         self.error_log = str(logging_config.get("error_log", "error.jsonl"))
         self.level = str(logging_config.get("level", "INFO")).upper()
+        self._write_lock = asyncio.Lock()
+        self._closed = False
 
-    def log_event(
+    async def log_event(
         self,
         event: str,
         message: str,
@@ -46,6 +49,8 @@ class StructuredLogger:
         error: str | None = None,
         **fields: Any,
     ) -> dict[str, Any]:
+        if self._closed:
+            raise RuntimeError("结构化日志组件已经关闭")
         record = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "level": level.upper(),
@@ -56,8 +61,17 @@ class StructuredLogger:
             "error": error,
         }
         record.update(_sanitize(fields))
-        self._write(record)
+        async with self._write_lock:
+            if self._closed:
+                raise RuntimeError("结构化日志组件已经关闭")
+            await asyncio.to_thread(self._write, record)
         return record
+
+    async def close(self) -> None:
+        """等待在途写入完成，并拒绝关闭后的新日志。"""
+
+        async with self._write_lock:
+            self._closed = True
 
     def _write(self, record: dict[str, Any]) -> None:
         self.log_dir.mkdir(parents=True, exist_ok=True)

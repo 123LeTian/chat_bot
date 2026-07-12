@@ -154,7 +154,7 @@ class ChatEngine:
         message_history = self.create_message_history(session_id)
         messages = await self.build_messages(message_history, user_input, preset)
         output_chunks: list[str] = []
-        self._log_llm_started(session_id)
+        await self._log_llm_started(session_id)
         async for chunk in self._stream_with_retry(messages):
             output_chunks.append(chunk)
             yield ChatStreamEvent(type="chunk", content=chunk, model_name=self.model_name)
@@ -288,15 +288,15 @@ class ChatEngine:
                     break
                 await asyncio.sleep(0)
             except Exception as exc:
-                self._log_llm_failure(exc)
+                await self._log_llm_failure(exc)
                 raise ChatEngineError(f"LLM 调用失败: {exc}") from exc
         error = ChatEngineError(f"LLM 调用超时，已重试 {self.config.max_retries} 次")
-        self._log_llm_failure(error)
+        await self._log_llm_failure(error)
         raise error from last_error
 
-    def _log_llm_started(self, session_id: str) -> None:
+    async def _log_llm_started(self, session_id: str) -> None:
         if self.logger is not None:
-            self.logger.log_event(
+            await self.logger.log_event(
                 "llm_call_started",
                 "LLM 调用开始",
                 session_id=session_id,
@@ -304,9 +304,9 @@ class ChatEngine:
                 mock_mode=self.config.mock_mode,
             )
 
-    def _log_llm_failure(self, exc: Exception) -> None:
+    async def _log_llm_failure(self, exc: Exception) -> None:
         if self.logger is not None:
-            self.logger.log_event(
+            await self.logger.log_event(
                 "llm_call_failed",
                 "LLM 调用失败",
                 level="ERROR",

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import json
+import threading
 from collections.abc import AsyncIterator
 
 import pytest
@@ -71,7 +73,7 @@ MYSQL_PASSWORD=secret-db-password
     assert chat_config.max_retries == 4
 
 
-def test_structured_logger_writes_jsonl_and_redacts_sensitive_fields(tmp_path) -> None:
+async def test_structured_logger_writes_jsonl_and_redacts_sensitive_fields(tmp_path) -> None:
     logger = StructuredLogger(
         {
             "log_dir": "logs",
@@ -81,7 +83,7 @@ def test_structured_logger_writes_jsonl_and_redacts_sensitive_fields(tmp_path) -
         tmp_path,
     )
 
-    record = logger.log_event(
+    record = await logger.log_event(
         "config_checked",
         "config checked",
         api_key="real-api-key",
@@ -99,6 +101,81 @@ def test_structured_logger_writes_jsonl_and_redacts_sensitive_fields(tmp_path) -
     assert written["nested"]["safe"] == "value"
     assert "real-api-key" not in log_path.read_text(encoding="utf-8")
     assert "real-db-password" not in log_path.read_text(encoding="utf-8")
+    await logger.close()
+
+
+async def test_business_path_moves_log_file_io_off_event_loop_thread(
+    backend,
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    structured_logger = StructuredLogger({"log_dir": "logs"}, tmp_path)
+    event_loop_thread = threading.get_ident()
+    writer_threads: list[int] = []
+    original_write = structured_logger._write
+
+    def recording_write(record) -> None:
+        writer_threads.append(threading.get_ident())
+        original_write(record)
+
+    monkeypatch.setattr(structured_logger, "_write", recording_write)
+    user_manager = UserManager(backend, structured_logger)
+
+    await user_manager.create_user("async-boundary-user")
+    await structured_logger.close()
+
+    assert writer_threads
+    assert all(thread_id != event_loop_thread for thread_id in writer_threads)
+    record = json.loads((tmp_path / "logs" / "app.jsonl").read_text(encoding="utf-8"))
+    assert record["event"] == "user_created"
+
+
+async def test_concurrent_logging_writes_complete_json_lines_and_flushes_on_close(tmp_path) -> None:
+    structured_logger = StructuredLogger({"log_dir": "nested/logs"}, tmp_path)
+    event_count = 100
+
+    pending_writes = [
+        asyncio.create_task(
+            structured_logger.log_event(
+                "concurrent_event",
+                "并发日志",
+                sequence=index,
+                nested={"api_key": f"secret-{index}", "safe": index},
+            )
+        )
+        for index in range(event_count)
+    ]
+    await asyncio.sleep(0)
+    await structured_logger.close()
+    await asyncio.gather(*pending_writes)
+
+    lines = (tmp_path / "nested" / "logs" / "app.jsonl").read_text(
+        encoding="utf-8"
+    ).splitlines()
+    records = [json.loads(line) for line in lines]
+    assert len(records) == event_count
+    assert {record["sequence"] for record in records} == set(range(event_count))
+    assert all(record["nested"]["api_key"] == "[REDACTED]" for record in records)
+    assert all(record["nested"]["safe"] == record["sequence"] for record in records)
+
+    with pytest.raises(RuntimeError, match="已经关闭"):
+        await structured_logger.log_event("late_event", "关闭后的日志")
+
+
+async def test_structured_logger_write_failure_is_propagated_and_close_remains_safe(
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    structured_logger = StructuredLogger({"log_dir": "logs"}, tmp_path)
+
+    def failing_write(_record) -> None:
+        raise OSError("受控写入失败")
+
+    monkeypatch.setattr(structured_logger, "_write", failing_write)
+    with pytest.raises(OSError, match="受控写入失败"):
+        await structured_logger.log_event("write_failed", "写入失败")
+
+    await structured_logger.close()
 
 
 @pytest.fixture
