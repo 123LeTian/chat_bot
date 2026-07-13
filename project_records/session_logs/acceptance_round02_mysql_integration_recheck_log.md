@@ -1,36 +1,34 @@
 # 第二轮真实 MySQL 集成专项复验会话日志
 
-日期：2026-07-12
+日期：2026-07-13
 
 ## 执行摘要
 
-- 读取并遵守专项复验提示词；未调用真实 LLM。
-- 基线为 `master`，开始时 HEAD 为 `caa94b410e9d2dc2115114774f96029798de723e`。
-- 保留用户已有修改：`src/core/model_manager.py`、`tests/test_model_manager.py`、`uv.lock`。
-- 保留用户已有未跟踪文件，不还原、不覆盖、不暂存。
-- `.env` 已被 Git 忽略且未被跟踪；全程未输出任何配置值或凭据。
+- 使用本机正在运行的 MySQL 8.0.44 Community Server。
+- 使用独立数据库和独立测试账号，六项 MySQL 配置完整，`RUN_MYSQL_TESTS=true`。
+- `.env` 保持 Git 忽略，命令输出经过凭据脱敏。
+- 保留用户既有的 `src/core/model_manager.py`、`tests/test_model_manager.py`、`uv.lock` 和未跟踪外部集成报告改动。
 
-## 隔离环境检查
+## 依赖修复
 
-- 已配置：`MYSQL_PORT`、`MYSQL_DATABASE`。
-- 未配置：`MYSQL_HOST`、`MYSQL_USER`、`MYSQL_PASSWORD`、`RUN_MYSQL_TESTS`。
-- `RUN_MYSQL_TESTS=true`：否。
-- 数据库名称可明确识别为测试环境：否。
-- Docker：不可用，无法创建提示词授权的专用容器。
-- 安全决定：无法确认隔离环境，按规则在连接和写入前停止，结论为“阻塞”。
+首次真实认证失败，原因是 MySQL 8 默认 `caching_sha2_password` 认证需要 `cryptography`。已在 `pyproject.toml`、`requirements.txt` 和锁文件中声明该依赖。
 
-## 静态检查
+依赖修复提交：`729aaa7`，主题为 `fix: support MySQL 8 authentication`。
 
-- `MySQLBackend` 完整实现 `StorageBackend` 抽象接口。
-- SQL 数据值使用 `%s` 参数占位符；未发现拼接凭据或硬编码真实凭据。
-- 初始化建表使用 InnoDB 外键；存在提交、异常回滚、连接池关闭及关闭后状态清空逻辑。
-- 配置由 `.env`/环境变量经配置管理器加载。
-- 现有真实 MySQL 测试仅覆盖初始化和关闭，不覆盖完整 CRUD、隔离、级联和事务清单。
+## MySQL 验证
 
-## 数据处理
+- 初始化、建表、关闭：通过。
+- 用户、预设、会话、消息、用户配置 CRUD：通过。
+- 用户名唯一约束、用户数据隔离、消息搜索隔离：通过。
+- 会话删除级联消息、用户删除级联会话/消息/私有预设/用户配置：通过。
+- 会话重命名、模型与预设持久化、Token 累计：通过。
+- 显式失败事务回滚、SQL 异常传播：通过。
+- 连接池关闭后 `_pool` 清空：通过。
 
-未连接 MySQL，未建表，未读取或写入数据库，未创建 `acceptance_mysql_` 数据；因此没有数据库测试数据需要清理，也没有容器或卷需要清理。
+## 数据清理
 
-## Git 操作
+一次性验证统一使用 `acceptance_mysql_` 前缀，并在 `finally` 中清理。清理后 `messages`、`sessions`、`presets`、`user_configs`、`users` 五张表前缀残留计数均为 0。临时验证脚本已删除，未进入 Git。
 
-仅生成并提交本轮要求的记录文件。未暂存或提交 `.env`、源码、测试、配置、运行数据或用户基线改动。因真实 MySQL 阻塞，未创建 `acceptance-production-integration-v1` tag。
+## 安全结论
+
+真实 MySQL 技术验证已经通过，但用户选择暂不轮换曾在会话中公开的 API Key 和 MySQL 测试密码。删除 `.env` 只能避免进入 Git，不能撤销已公开凭据。因此本轮不把生产集成结论升级为通过，也不创建 `acceptance-production-integration-v1`。
