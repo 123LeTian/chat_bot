@@ -9,7 +9,7 @@ from src.models.schemas import ModelCompareRequest, ModelCompareResult
 
 @runtime_checkable
 class ModelCompareProtocol(Protocol):
-    """Protocol for future multi-model comparison providers."""
+    """统一多模型对比边界，供真实服务和测试替身实现。"""
 
     async def compare_models(self, request: ModelCompareRequest) -> ModelCompareResult:
         """Compare multiple model names for one prompt."""

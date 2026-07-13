@@ -271,6 +271,27 @@ async def test_business_path_moves_log_file_io_off_event_loop_thread(
     assert record["event"] == "user_created"
 
 
+async def test_tui_startup_moves_config_file_io_off_event_loop_thread(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import src.main as main_module
+
+    event_loop_thread = threading.get_ident()
+    loader_threads: list[int] = []
+
+    def controlled_loader():
+        loader_threads.append(threading.get_ident())
+        raise RuntimeError("stop after config boundary")
+
+    monkeypatch.setattr(main_module, "load_config", controlled_loader)
+
+    with pytest.raises(RuntimeError, match="config boundary"):
+        await main_module.run_tui()
+
+    assert loader_threads
+    assert all(thread_id != event_loop_thread for thread_id in loader_threads)
+
+
 async def test_concurrent_logging_writes_complete_json_lines_and_flushes_on_close(tmp_path) -> None:
     structured_logger = StructuredLogger({"log_dir": "nested/logs"}, tmp_path)
     event_count = 100

@@ -62,7 +62,7 @@ class ModelManager:
         model = next((item for item in await self.list_models() if item.id == model_id), None)
         if model is None:
             raise ValueError("模型不存在")
-        self._load_model_secret(model)
+        await self._load_model_secret(model)
         return model
 
     async def get_model_by_name(self, model_name: str) -> ModelDefinition:
@@ -71,13 +71,13 @@ class ModelManager:
         )
         if model is None:
             raise ValueError("模型不存在")
-        self._load_model_secret(model)
+        await self._load_model_secret(model)
         return model
 
     async def create_model(self, **fields: Any) -> ModelDefinition:
         self._validate_custom_fields(fields)
         model = ModelDefinition(**fields, is_builtin=False)
-        models = self._read_custom()
+        models = await asyncio.to_thread(self._read_custom)
         if any(item.model_name == model.model_name for item in [*self._builtin_models(), *models]):
             raise ValueError("模型名称已存在")
         models.append(model)
@@ -85,7 +85,7 @@ class ModelManager:
         return model
 
     async def update_model(self, model_id: str, **changes: Any) -> ModelDefinition:
-        models = self._read_custom()
+        models = await asyncio.to_thread(self._read_custom)
         index = next((i for i, item in enumerate(models) if item.id == model_id), None)
         if index is None:
             if any(item.id == model_id for item in self._builtin_models()):
@@ -101,7 +101,7 @@ class ModelManager:
         return updated
 
     async def delete_model(self, model_id: str) -> None:
-        models = self._read_custom()
+        models = await asyncio.to_thread(self._read_custom)
         kept = [item for item in models if item.id != model_id]
         if len(kept) == len(models):
             if any(item.id == model_id for item in self._builtin_models()):
@@ -211,7 +211,7 @@ class ModelManager:
         self._validate_custom_fields(fields, secret=secret)
         env_name = str(fields["api_key_env_name"]).strip()
         model_name = str(fields["model_name"]).strip()
-        custom_models = self._read_custom()
+        custom_models = await asyncio.to_thread(self._read_custom)
         existing = next(
             (
                 item
@@ -235,9 +235,7 @@ class ModelManager:
             and existing.api_key_env_name != "API_KEY"
             and existing.api_key_env_name not in referenced_elsewhere
         }
-        previous_content = (
-            self.dotenv_path.read_text(encoding="utf-8") if self.dotenv_path.exists() else None
-        )
+        previous_content = await asyncio.to_thread(self._read_dotenv_content)
         environment_names = {env_name, *obsolete_env_names}
         previous_environment = {name: os.environ.get(name) for name in environment_names}
         await asyncio.to_thread(
@@ -383,15 +381,18 @@ class ModelManager:
                 return match.group(1)
         return None
 
-    def _load_model_secret(self, model: ModelDefinition) -> None:
-        if not self.dotenv_path.exists():
-            return
+    async def _load_model_secret(self, model: ModelDefinition) -> None:
         env_name = model.api_key_env_name
         if not env_name or os.environ.get(env_name):
             return
-        value = self._read_dotenv_value(env_name)
+        value = await asyncio.to_thread(self._read_dotenv_value, env_name)
         if value:
             os.environ[env_name] = value
+
+    def _read_dotenv_content(self) -> str | None:
+        if not self.dotenv_path.exists():
+            return None
+        return self.dotenv_path.read_text(encoding="utf-8")
 
     def _restore_dotenv_value(self, env_name: str, value: str | None) -> None:
         lines = (

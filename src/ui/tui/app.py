@@ -20,6 +20,7 @@ from rich.text import Text
 from src.core import (
     ChatEngine,
     ChatEngineError,
+    ModelCompareService,
     ModelManager,
     PresetManager,
     SessionManager,
@@ -27,7 +28,7 @@ from src.core import (
 )
 from src.core.chat_engine import ChatStreamEvent, answer_runtime_context_question
 from src.interface.ui_protocol import UIProtocol
-from src.models.schemas import Preset, Session, TokenStats, User
+from src.models.schemas import ModelCompareRequest, Preset, Session, TokenStats, User
 from src.ui.tui.chat_view import render_chat_stream
 from src.ui.tui.commands import parse_chat_command
 from src.ui.tui.menu_view import (
@@ -56,6 +57,9 @@ from src.ui.tui.screens import (
     render_history_sessions,
     render_login_screen,
     render_main_menu_screen,
+    render_model_compare_prompt,
+    render_model_compare_results,
+    render_model_compare_selection,
     render_model_config,
     render_model_selection,
     render_preset_confirmation,
@@ -324,11 +328,11 @@ class TUIApplication(UIProtocol):
             self._begin_page()
             render_main_menu_screen(self.console, user, len(sessions))
 
-            command = await self.prompt_once("  ▸ 请选择功能 (1-7, q)：")
+            command = await self.prompt_once("  ▸ 请选择功能 (1-8, q)：")
             action = route_main_menu_command(command)
 
             if action == "unknown":
-                self._flash(FlashLevel.ERROR, "错误：无效选项，请输入 1-7 或 q")
+                self._flash(FlashLevel.ERROR, "错误：无效选项，请输入 1-8 或 q")
                 continue
 
             await self._dispatch_main_menu(action)
@@ -349,9 +353,57 @@ class TUIApplication(UIProtocol):
             await self._flow_export()
         elif action == "users":
             await self._flow_user_management()
+        elif action == "model_compare":
+            await self._flow_model_compare()
         elif action == "quit":
             self.running = False
         # unknown 已在调用方处理
+
+    async def _flow_model_compare(self) -> None:
+        models = await self.model_manager.list_models()
+        if len(models) < 2:
+            self._flash(FlashLevel.INFO, "至少配置两个模型后才能进行对比。")
+            return
+
+        while True:
+            self._begin_page()
+            render_model_compare_selection(self.console, models)
+            raw = (await self.prompt_once("  ▸ 请选择模型：")).strip()
+            if raw.lower() == "b":
+                return
+            try:
+                indexes = parse_index_selection(raw, len(models))
+            except ValueError as exc:
+                self._flash(FlashLevel.ERROR, f"错误：{exc}")
+                continue
+            if len(indexes) < 2:
+                self._flash(FlashLevel.ERROR, "错误：请至少选择两个不同模型。")
+                continue
+            selected = [models[index] for index in indexes]
+            break
+
+        selected_names = [model.model_name for model in selected]
+        self._begin_page()
+        render_model_compare_prompt(self.console, selected_names)
+        prompt = (
+            await self.prompt_once("  ▶ 对比问题：", multiline=True)
+        ).strip()
+        if not prompt:
+            self._flash(FlashLevel.ERROR, "错误：对比问题不能为空。")
+            return
+
+        service = ModelCompareService(
+            mock_mode=False,
+            model_manager=self.model_manager,
+            chat_config=self.chat_engine.config,
+            client_factory=self.chat_engine.client_factory,
+        )
+        result = await service.compare_models(
+            ModelCompareRequest(prompt=prompt, model_names=selected_names)
+        )
+        self._begin_page()
+        render_model_compare_results(self.console, result)
+        await self.prompt_once("  按 [Enter] 返回主菜单：")
 
     # ── 新建聊天流程 ─────────────────────────────────────────
 
@@ -1599,6 +1651,8 @@ class TUIApplication(UIProtocol):
             await self.search_messages()
         elif action == "export":
             await self.export_session()
+        elif action == "model_compare":
+            await self._flow_model_compare()
         elif action == "settings":
             await self.show_settings()
         elif action == "model_config":

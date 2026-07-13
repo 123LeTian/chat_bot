@@ -115,13 +115,21 @@ class TokenStats(AppBaseModel):
 
 
 class ModelCompareRequest(AppBaseModel):
-    """H2: request for mock/stub multi-model comparison."""
+    """H2: one prompt and at least two models to compare."""
 
     id: str = Field(default_factory=new_id)
     prompt: str = Field(min_length=1)
-    model_names: list[str] = Field(min_length=1)
+    model_names: list[str] = Field(min_length=2)
     session_id: str | None = None
     created_at: datetime = Field(default_factory=utc_now)
+
+    @field_validator("model_names")
+    @classmethod
+    def model_names_must_be_distinct(cls, value: list[str]) -> list[str]:
+        normalized = [name.strip().casefold() for name in value]
+        if len(set(normalized)) != len(normalized):
+            raise ValueError("多模型对比不能重复选择同一模型")
+        return value
 
 
 class ModelCompareCandidateResult(AppBaseModel):
@@ -137,7 +145,7 @@ class ModelCompareCandidateResult(AppBaseModel):
 
 
 class ModelCompareResult(AppBaseModel):
-    """H2: aggregate result for a mock/stub comparison run."""
+    """H2: aggregate result for a concurrent model comparison run."""
 
     request_id: str = Field(min_length=1)
     prompt: str = ""

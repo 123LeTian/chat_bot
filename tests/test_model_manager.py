@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from io import BytesIO
 
 import pytest
@@ -199,6 +200,68 @@ async def test_connection_probe_exceptions_are_controlled(tmp_path) -> None:
         raise TimeoutError("fake secret must stay internal")
 
     assert await manager.test_connection("builtin:mock-chat", probe=broken_probe) is False
+
+
+@pytest.mark.asyncio
+async def test_model_secret_file_read_runs_off_event_loop_thread(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = FileBackend(base_path=tmp_path / "store")
+    await storage.initialize()
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("MODEL_TEST_KEY=secret\n", encoding="utf-8")
+    manager = ModelManager(
+        storage,
+        {"models_path": str(tmp_path / "models.json"), "dotenv_path": str(dotenv)},
+    )
+    model = await manager.create_model(
+        display_name="test", model_name="test-model",
+        api_base_url="https://provider.example/v1", api_key_env_name="MODEL_TEST_KEY",
+        description="",
+    )
+    monkeypatch.delenv("MODEL_TEST_KEY", raising=False)
+    event_loop_thread = threading.get_ident()
+    reader_threads: list[int] = []
+    original_reader = manager._read_dotenv_value
+
+    def recording_reader(env_name: str) -> str | None:
+        reader_threads.append(threading.get_ident())
+        return original_reader(env_name)
+
+    monkeypatch.setattr(manager, "_read_dotenv_value", recording_reader)
+
+    await manager.get_model(model.id)
+
+    assert os.environ["MODEL_TEST_KEY"] == "secret"
+    assert reader_threads
+    assert all(thread_id != event_loop_thread for thread_id in reader_threads)
+
+
+@pytest.mark.asyncio
+async def test_model_catalog_file_read_runs_off_event_loop_thread(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = FileBackend(base_path=tmp_path / "store")
+    await storage.initialize()
+    manager = ModelManager(storage, {"models_path": str(tmp_path / "models.json")})
+    event_loop_thread = threading.get_ident()
+    reader_threads: list[int] = []
+    original_reader = manager._read_custom
+
+    def recording_reader():
+        reader_threads.append(threading.get_ident())
+        return original_reader()
+
+    monkeypatch.setattr(manager, "_read_custom", recording_reader)
+
+    await manager.create_model(
+        display_name="test", model_name="test-model",
+        api_base_url="https://provider.example/v1", api_key_env_name="MODEL_TEST_KEY",
+        description="",
+    )
+
+    assert reader_threads
+    assert all(thread_id != event_loop_thread for thread_id in reader_threads)
 
 
 @pytest.mark.asyncio

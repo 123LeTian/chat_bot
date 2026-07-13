@@ -25,6 +25,7 @@ MAIN_MENU_COMMANDS: tuple[MenuCommand, ...] = (
     MenuCommand("5", "settings", "🔧 系统设置"),
     MenuCommand("6", "export", "📤 导出会话"),
     MenuCommand("7", "users", "👤 用户管理"),
+    MenuCommand("8", "model_compare", "⚖️ 多模型对比"),
     MenuCommand("q", "quit", "🚪 退出"),
 )
 

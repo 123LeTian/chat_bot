@@ -11,7 +11,7 @@
 - 全链路异步：LLM 调用、文件 IO、数据库读写、用户输入全部通过 `async/await` 组织。
 - 当前只实现 TUI；WebUI 仅预留统一接口。
 - 用户、会话、预设、搜索、导出、统计、配置、结构化日志等核心功能。
-- H1-H5 后期能力的数据结构和接口预留；其中 H2 多模型并行对比在基础功能完成后必须提供 mock/stub 服务和测试，默认不调用真实多模型 API。
+- H1/H3/H4/H5 后期能力的数据结构和接口预留；H2 多模型并行对比已接入 TUI，并通过统一模型目录显式调用所选模型。
 - mock 模式必须可在没有真实 API Key 的情况下运行测试。
 
 本阶段不做：
@@ -81,7 +81,7 @@ flowchart TD
 | 接口定义层 | `src/interface/ui_protocol.py` | 定义 TUI/WebUI 共同遵守的 UI 协议，避免业务层依赖具体界面。 |
 | UI 实现层 | `src/ui/tui/*` | 使用 `prompt_toolkit` 和 `rich` 实现菜单、聊天、预设管理、搜索、导出等命令行交互。 |
 | UI 预留 | `src/ui/web/__init__.py` | 只保留模块边界，不实现 WebUI。 |
-| 后期能力 | `src/interface/future_protocols.py` | 预留 H1-H5 的接口和数据结构。H2 后续必须有 stub 服务和测试。 |
+| 扩展能力 | `src/interface/*_protocol.py`、`src/core/model_compare.py` | H1/H3/H4/H5 预留接口；H2 提供真实并行服务和 fake/mock 测试。 |
 
 ## 5. A1-H5 需求拆解
 
@@ -115,7 +115,7 @@ flowchart TD
 | G2 | JSON 结构化日志，独立 logging 配置。 | 是 | 否 | 是 | 是 |
 | G3 | `.env`、`config.yaml`、`config/logging.yaml` 配置管理。 | 是 | 否 | 是 | 是 |
 | H1 | 统一 UI 协议，WebUI 后期实现。 | 否 | 是 | 是 | 是 |
-| H2 | 多模型并行对比接口、数据结构、mock/stub 服务和测试。 | 后续必须 | 是 | 是 | 是 |
+| H2 | 多模型并行对比接口、数据结构、真实并行服务、TUI 入口和测试。 | 已实现 | 是 | 是 | 是 |
 | H3 | 多模态图片和文件上传接口。 | 否 | 是 | 是 | 是 |
 | H4 | 语音输入/输出接口。 | 否 | 是 | 是 | 是 |
 | H5 | Agent/Tool Calling 扩展接口。 | 否 | 是 | 是 | 是 |
@@ -125,7 +125,7 @@ flowchart TD
 | 冲突或容易误解点 | 处理策略 |
 |---|---|
 | C6 写着“每轮对话完成后自动持久化”，但用户特别强调“异常退出不丢失用户消息”。如果只在 LLM 完整回复后保存，会在用户输入后、LLM 返回前崩溃时丢失用户消息。 | 采用“用户消息先落库、AI 消息完成后落库”的事务策略。用户提交后立即保存 human message 和会话更新时间；AI 流式回复先在内存缓冲，结束后保存 ai message 和 token 统计。这样即使异常退出，也不会丢失用户消息。 |
-| H 表格说 H1-H5 当前阶段只定义接口不实现，但用户要求 H2 基础功能完成后必须实现 stub 和测试。 | Step 8 中 H1/H3/H4/H5 只做接口与数据结构预留；H2 除接口和数据结构外，还必须提供 mock/stub 对比服务和 pytest-asyncio 测试，默认不调用真实多模型 API。 |
+| H 表格说扩展能力当前阶段以接口预留为主，但用户要求 H2 基础功能完成后必须实现。 | H1/H3/H4/H5 只做接口与数据结构预留；H2 已提供真实并行对比服务、TUI 入口和 pytest-asyncio/fake-client 测试，只有用户显式发起时才调用真实 API。 |
 | 需求文档给出固定依赖版本，但用户要求“严格使用”技术栈，未要求本阶段安装依赖。 | Step 1 在 `pyproject.toml` 中声明依赖；是否完全钉死版本会按文档版本优先。当前 Step 00 只记录规划，不安装。 |
 | 最终目录结构包含 WebUI 目录，但当前只允许实现 TUI。 | 创建 WebUI 预留模块和 UI 协议，不实现 Web 路由、服务器或页面。 |
 
@@ -204,7 +204,7 @@ Step 5 已落地的实现为 `src/core/chat_engine.py` 中的 `SessionChatMessag
 | Message | 单条 human/ai/system 消息及 token 元数据。 |
 | Preset | 系统内置和用户私有预设。 |
 | UserConfig | 用户级偏好键值。 |
-| ModelComparisonTask / ModelComparisonResult | H2 多模型并行对比的预留数据结构，Step 8 提供 stub。 |
+| ModelCompareRequest / ModelCompareResult | H2 多模型并行对比的数据结构，供真实服务与 TUI 共用。 |
 
 ## 11. TUI 与未来 WebUI 解耦方式
 
@@ -219,7 +219,7 @@ Step 5 已落地的实现为 `src/core/chat_engine.py` 中的 `SessionChatMessag
 | ID | 预留策略 |
 |---|---|
 | H1 | 在 UI 协议层定义统一接口，TUI 先实现，WebUI 目录只保留模块边界。 |
-| H2 | 定义 `ModelComparisonRequest`、`ModelComparisonResult`、`ModelCandidateResult` 等数据结构；实现 mock/stub 对比服务和异步测试，默认不调用真实多模型 API。 |
+| H2 | 定义 `ModelCompareRequest`、`ModelCompareResult`、`ModelCompareCandidateResult`；实现并行对比服务、TUI 入口和异步 fake-client 测试。 |
 | H3 | 定义 `AttachmentInput`、`ParsedAttachment`、`MultimodalInput` 等 DTO，不实现真实上传解析。 |
 | H4 | 定义 `AudioInput`、`SpeechToTextResult`、`TextToSpeechRequest` 等 DTO，不实现音频处理。 |
 | H5 | 定义 `ToolDefinition`、`ToolCallRequest`、`ToolCallResult` 和 Agent 扩展协议，不接入真实外部工具。 |
@@ -244,7 +244,7 @@ Step 5 已落地的实现为 `src/core/chat_engine.py` 中的 `SessionChatMessag
 - C6 测试模拟 LLM 异常，确认 human message 已保存。
 - B4 测试用户隔离。
 - G1 测试超时和重试策略。
-- H2 测试多模型并行对比 stub，验证多个候选模型结果可并发聚合且不触发真实 API。
+- H2 测试使用 fake/mock 客户端验证多个候选模型并发聚合、usage 统计与单模型失败隔离，不触发真实 API。
 - 使用 ruff 做 lint 和格式检查。
 
 ## 15. Git 与记录策略
@@ -293,9 +293,9 @@ acceptance-oriented view.
   environment variables, but no longer calls `load_dotenv()` directly.
 - `StructuredLogger` writes JSON Lines and redacts sensitive fields such as API
   keys and database passwords.
-- H2 multi-model comparison is explicitly mock/stub only. It uses
-  `asyncio.gather` to preserve the future concurrency design without real API
-  calls by default.
+- H2 multi-model comparison uses `asyncio.gather`, `ModelManager` and the shared
+  `ModelClientFactory`. Real calls require an explicit TUI action; automated
+  tests inject fake/mock clients.
 - H3 multimodal, H4 audio, and H5 tool-calling are reserved boundaries. H5 has a
   basic safe metadata registry only and does not execute tools.
 
@@ -306,8 +306,8 @@ acceptance-oriented view.
   parameterization, deletion confirmation, user isolation, logging redaction,
   default mock behavior, and safe ToolRegistry boundaries.
 - Anti-hallucination review checks that README and traceability statuses do not
-  claim full WebUI, multimodal, speech, real multi-model API, or real tool
-  calling implementations.
+  claim full WebUI, multimodal, speech, or real tool-calling implementations;
+  H2 is documented as an explicit real comparison flow with fake/mock tests.
 # Debug Round 03 model and session state contracts
 
 `ModelManager` owns the safe model catalog. Built-in definitions come from application configuration and are read-only; custom definitions are stored atomically as UTF-8 JSON. Only an API-key environment-variable name is stored. Per-user model defaults use `UserConfig` storage.

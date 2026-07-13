@@ -6,11 +6,19 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from rich.console import Console
+from rich.markdown import Markdown
 from rich.text import Text
 
 from src.compat import StrEnum
 from src.core.session_manager import SearchResult
-from src.models.schemas import ModelDefinition, Preset, Session, TokenStats, User
+from src.models.schemas import (
+    ModelCompareResult,
+    ModelDefinition,
+    Preset,
+    Session,
+    TokenStats,
+    User,
+)
 
 WIDTH = 72
 MAJOR = "=" * WIDTH
@@ -132,6 +140,7 @@ def render_main_menu_screen(console: Console, user: User, session_count: int) ->
         "[5] 🎭 会话预设管理   - 新增、编辑或删除个人预设",
         "[6] 📤 导出会话       - 导出 Markdown 聊天记录",
         "[7] 👤 用户管理       - 切换、创建或删除用户",
+        "[8] ⚖️ 多模型对比     - 并行比较多个模型的回答",
         "[q] 🚪 退出程序",
     ]
     console.print(_input_page(f"☰ 主菜单（当前用户：{user.username}）", items))
@@ -145,6 +154,49 @@ def render_model_selection(
         for i, name in enumerate(models, 1)
     ]
     console.print(_input_page(title or "🤖 新建聊天 · 1/2 选择模型", rows))
+
+
+def render_model_compare_selection(console: Console, models: list[ModelDefinition]) -> None:
+    rows = [
+        f"[{index}] {model.display_name} ({model.model_name})"
+        for index, model in enumerate(models, 1)
+    ]
+    rows.extend(
+        [
+            "",
+            "请输入至少两个序号，可使用逗号、空格或范围，例如：1,3 或 1-3",
+            "每个所选模型都会产生一次 API 请求。",
+            "[b] 返回",
+        ]
+    )
+    console.print(_input_page("⚖️ 多模型对比 · 选择模型", rows))
+
+
+def render_model_compare_prompt(console: Console, model_names: list[str]) -> None:
+    console.print(
+        _input_page(
+            "⚖️ 多模型对比 · 输入问题",
+            [f"已选模型：{'、'.join(model_names)}"],
+        )
+    )
+
+
+def render_model_compare_results(console: Console, result: ModelCompareResult) -> None:
+    console.print(_block("⚖️ 多模型对比结果", [f"问题：{result.prompt}"]))
+    for item in result.results:
+        console.print(MINOR)
+        console.print(
+            f"  [{item.model_name}]  {item.latency_ms:.0f} ms · "
+            f"Token {item.prompt_tokens}/{item.completion_tokens}",
+            style="bold cyan",
+        )
+        if item.error:
+            console.print(f"  ❌ {item.error}", style="red")
+        elif item.output:
+            console.print(Markdown(item.output))
+        else:
+            console.print("  （模型返回空内容）", style="yellow")
+    console.print(MINOR)
 
 
 def render_preset_selection(

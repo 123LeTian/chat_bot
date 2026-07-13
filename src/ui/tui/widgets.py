@@ -33,6 +33,7 @@ def build_main_menu_table(current_user: User | None) -> Text:
             "[5] 会话预设管理",
             "[6] 导出会话",
             "[7] 用户管理",
+            "[8] 多模型对比",
             "[q] 退出",
         ],
     )

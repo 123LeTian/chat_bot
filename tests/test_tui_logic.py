@@ -51,6 +51,7 @@ async def app(backend: SQLiteBackend) -> TUIApplication:
 
 def test_menu_command_routes() -> None:
     assert route_main_menu_command("1") == "new_chat"
+    assert route_main_menu_command("8") == "model_compare"
     assert route_main_menu_command("QUIT") == "quit"
     assert route_main_menu_command("?") == "unknown"
     assert route_preset_menu_command("3") == "edit"
@@ -531,7 +532,7 @@ async def test_main_menu_invalid_feedback_redraws_before_complete_page(
     app.running = True
     await app._main_menu_loop()
     output = app.console.export_text()
-    error = "❌ 错误：无效选项，请输入 1-7 或 q"
+    error = "❌ 错误：无效选项，请输入 1-8 或 q"
     assert output.count(error) == 1
     assert output.rindex(error) < output.rindex("☰ 主菜单")
     assert output.rindex("☰ 主菜单") < output.rindex("[q] 🚪 退出程序")
@@ -832,6 +833,7 @@ def test_main_menu_screen_exists() -> None:
     assert "新建聊天" in output
     assert "历史会话" in output
     assert "搜索消息" in output
+    assert "多模型对比" in output
     assert "quit" not in output.lower().replace("退出", "")
 
 
@@ -843,6 +845,58 @@ def test_model_selection_exists() -> None:
     output = console.export_text()
     assert "mock-chat" in output
     assert "默认" in output
+
+
+async def test_model_compare_flow_selects_models_and_renders_parallel_results(
+    app: TUIApplication,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["1,2", "同一个问题", ""])
+            self.multiline: list[bool] = []
+
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            self.multiline.append(multiline)
+            return next(self.answers)
+
+    models = [
+        ModelDefinition(
+            id=f"custom:model-{index}",
+            display_name=f"模型 {index}",
+            model_name=f"model-{index}",
+            api_base_url="https://provider.example/v1",
+            api_key_env_name=f"MODEL_{index}_KEY",
+        )
+        for index in (1, 2)
+    ]
+
+    async def list_models():
+        return models
+
+    class FakeClient:
+        def __init__(self, model_name: str) -> None:
+            self.model_name = model_name
+
+        async def astream(self, _messages):
+            yield type("Chunk", (), {"content": f"{self.model_name} 回答"})()
+
+    class FakeFactory:
+        def create(self, definition, _config):
+            return FakeClient(definition.model_name)
+
+    prompt = QueuePrompt()
+    app.prompt = prompt
+    app.chat_engine.client_factory = FakeFactory()
+    monkeypatch.setattr(app.model_manager, "list_models", list_models)
+
+    await app._flow_model_compare()
+
+    output = app.console.export_text()
+    assert "多模型对比结果" in output
+    assert "model-1 回答" in output
+    assert "model-2 回答" in output
+    assert prompt.multiline == [False, True, False]
 
 
 def test_preset_selection_exists() -> None:

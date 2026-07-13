@@ -1,8 +1,8 @@
 # Future Extensions
 
-Step 8 reserves the long-term extension boundaries for H1-H5. The current TUI
-workflow remains unchanged. No Web framework, OCR/image recognition, speech
-recognition, real multi-model API fan-out, or external tool execution is added.
+H1/H3/H4/H5 remain long-term extension boundaries. H2 has progressed from its
+Step 8 stub to an explicit TUI workflow backed by configured models. No Web
+framework, OCR/image recognition, speech recognition, or external tool execution is added.
 
 ## H1 WebUI Interface
 
@@ -16,13 +16,13 @@ recognition, real multi-model API fan-out, or external tool execution is added.
 ## H2 Multi-Model Comparison
 
 - Target: compare one prompt across multiple model names and aggregate per-model results.
-- Current status: Stub Tested.
+- Current status: Implemented and tested with fake clients; real execution is user initiated.
 - Completed now: `ModelCompareRequest`, `ModelCompareCandidateResult`, `ModelCompareResult`, `ModelCompareProtocol`, and `ModelCompareService`.
-- Current behavior: mock/stub only. `ModelCompareService.compare_models()` uses `asyncio.gather` to run candidate comparisons concurrently and returns one controlled result per model.
+- Current behavior: `ModelCompareService.compare_models()` uses `asyncio.gather` to call configured models concurrently and returns one controlled result per model. Mock mode remains available for deterministic tests.
 - Failure behavior: one model failure is captured in that model's `error` field and does not block other model results.
-- Relation to current layers: H2 lives in `src/core/model_compare.py` and does not affect `ChatEngine`, TUI chat flow, storage, or real LLM calls.
-- Future steps: add provider adapters, rate-limit controls, cost tracking, cancellation, and opt-in real API execution.
-- Why not complete now: default real multi-model API fan-out could spend money, require secrets, and make pytest unstable. Step 8 deliberately avoids real API calls.
+- Relation to current layers: H2 lives in `src/core/model_compare.py`, reuses `ModelManager` and `ModelClientFactory`, and is exposed by a dedicated TUI main-menu flow without changing persisted chat sessions.
+- Safety and cost boundary: no comparison runs automatically. The user must select at least two models and submit a prompt; each selected provider may charge for one request.
+- Future steps: add rate-limit controls, estimated cost display, cancellation, and optional result persistence.
 
 ## H3 Multimodal Image/File Upload
 
@@ -58,7 +58,7 @@ recognition, real multi-model API fan-out, or external tool execution is added.
 ## Step 9 Review Notes
 
 - H1 remains Interface Reserved; the current project has no WebUI routes, server, or page implementation.
-- H2 remains Stub Tested; it uses a mock service and does not call real multi-model APIs by default.
+- H2 is implemented; the explicit TUI flow can call configured models, while automated tests remain fake/mock only.
 - H3 remains Interface Reserved; no OCR, image recognition, or file parsing dependency is included.
 - H4 remains Interface Reserved; no speech-to-text or text-to-speech dependency is included.
 - H5 remains Interface Reserved / Basic Registry Implemented; the registry does not execute tools and does not register shell, file deletion, sensitive-path reading, or `.env` reading tools.

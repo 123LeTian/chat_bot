@@ -85,7 +85,7 @@ def load_config() -> dict[str, Any]:
 
 
 async def run_tui() -> int:
-    config = load_config()
+    config = await asyncio.to_thread(load_config)
     structured_logger = StructuredLogger(config.get("logging", {}), PROJECT_ROOT)
     storage = StorageFactory.create(config)
     await storage.initialize()

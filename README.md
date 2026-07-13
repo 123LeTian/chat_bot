@@ -20,7 +20,7 @@ structured JSON logging, and reserved extension interfaces for future features.
 - Markdown export under `data/users/{username}/exports/`.
 - Token statistics for each turn and accumulated sessions.
 - JSON structured logging with sensitive-field redaction.
-- H1-H5 future extension interfaces, with H2 mock/stub model comparison tested.
+- H1/H3/H4/H5 future extension interfaces and opt-in real multi-model comparison for H2.
 
 ## Tech Stack
 
@@ -135,6 +135,11 @@ SQLite files are created under `data/` and must not be committed.
 uv run python -m src.main
 ```
 
+The main menu includes **Multi-model comparison**. Select at least two configured models, then
+enter one prompt. The requests run concurrently and the result page shows each model's output,
+latency, token usage, and isolated error. This action can incur charges from every selected
+provider and is never triggered by default tests.
+
 Smoke check only verifies scaffold/config presence and never enters the interactive UI or calls a real API:
 
 ```bash
@@ -197,7 +202,7 @@ Exported files are runtime artifacts and must not be committed.
 ## H1-H5 Current Status
 
 - H1 WebUI: Interface Reserved. `UIProtocol` is the boundary; no Web framework or page implementation exists.
-- H2 multi-model comparison: Stub Tested. `ModelCompareService` runs mock comparisons with `asyncio.gather`; it does not call real multi-model APIs by default.
+- H2 multi-model comparison: Implemented. The TUI explicitly selects configured models and `ModelCompareService` calls them concurrently with `asyncio.gather`; default tests use fake/mock clients and never call real APIs.
 - H3 multimodal upload: Interface Reserved. DTOs and a NotImplemented stub exist; no OCR/image recognition is implemented.
 - H4 speech input/output: Interface Reserved. Protocols and NotImplemented stubs exist; no speech processing dependency is implemented.
 - H5 Tool Calling: Interface Reserved / Basic Registry Implemented. The registry can register and list safe tool metadata only; no dangerous default tools or execution path exists.
