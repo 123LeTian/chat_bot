@@ -236,3 +236,44 @@ async def test_global_api_key_placeholder_is_filled_with_model_metadata(tmp_path
     assert "API_BASE_URL=https://api.deepseek.com/v1" in content
     assert "MODEL_NAME=deepseek-v4-pro" in content
     assert created.api_key_env_name == "API_KEY"
+
+
+@pytest.mark.asyncio
+async def test_overwrite_migrates_old_custom_key_to_global_api_key(tmp_path) -> None:
+    storage = FileBackend(base_path=tmp_path / "store")
+    await storage.initialize()
+    template = tmp_path / ".env.example"
+    template.write_text("API_KEY=\nAPI_BASE_URL=\nMODEL_NAME=\n", encoding="utf-8")
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("DEEPSEEK_API_KEY=old-fake\nAPI_KEY=\n", encoding="utf-8")
+    manager = ModelManager(
+        storage,
+        {
+            "models_path": str(tmp_path / "models.json"),
+            "dotenv_path": str(dotenv),
+            "dotenv_template_path": str(template),
+        },
+    )
+    original = await manager.create_model(
+        display_name="deepseek",
+        model_name="deepseek-v4-pro",
+        api_base_url="https://api.deepseek.com/v1",
+        api_key_env_name="DEEPSEEK_API_KEY",
+        description="",
+    )
+
+    updated = await manager.save_model_with_secret(
+        secret="new-fake",
+        overwrite=True,
+        display_name="deepseek",
+        model_name="deepseek-v4-pro",
+        api_base_url="https://api.deepseek.com/v1",
+        api_key_env_name="API_KEY",
+        description="",
+    )
+
+    content = dotenv.read_text(encoding="utf-8")
+    assert updated.id == original.id
+    assert updated.api_key_env_name == "API_KEY"
+    assert "API_KEY=new-fake" in content
+    assert "DEEPSEEK_API_KEY=" not in content

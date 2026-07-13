@@ -129,10 +129,22 @@ class ModelManager:
         """Validate, atomically persist the secret, then persist non-secret metadata."""
         self._validate_custom_fields(fields, secret=secret)
         env_name = str(fields["api_key_env_name"]).strip()
+        model_name = str(fields["model_name"]).strip()
+        existing = next(
+            (item for item in self._read_custom() if item.model_name == model_name),
+            None,
+        )
+        obsolete_env_names = {
+            existing.api_key_env_name
+            for existing in [existing]
+            if existing is not None
+            and existing.api_key_env_name
+            and existing.api_key_env_name != env_name
+        }
         previous_content = (
             self.dotenv_path.read_text(encoding="utf-8") if self.dotenv_path.exists() else None
         )
-        environment_names = {env_name, "API_BASE_URL", "MODEL_NAME"}
+        environment_names = {env_name, "API_BASE_URL", "MODEL_NAME", *obsolete_env_names}
         previous_environment = {name: os.environ.get(name) for name in environment_names}
         await asyncio.to_thread(
             self.update_dotenv,
@@ -141,18 +153,11 @@ class ModelManager:
             overwrite=overwrite,
             extra_values={
                 "API_BASE_URL": str(fields["api_base_url"]).strip(),
-                "MODEL_NAME": str(fields["model_name"]).strip(),
+                "MODEL_NAME": model_name,
             },
+            delete_names=obsolete_env_names,
         )
         try:
-            existing = next(
-                (
-                    item
-                    for item in self._read_custom()
-                    if item.model_name == str(fields["model_name"]).strip()
-                ),
-                None,
-            )
             if existing is not None and overwrite:
                 return await self.update_model(existing.id, **fields)
             return await self.create_model(**fields)
@@ -171,6 +176,7 @@ class ModelManager:
         *,
         overwrite: bool = False,
         extra_values: Mapping[str, str] | None = None,
+        delete_names: set[str] | None = None,
     ) -> None:
         if not ENV_NAME_PATTERN.fullmatch(env_name):
             raise ValueError("API Key 环境变量名格式无效")
@@ -189,6 +195,10 @@ class ModelManager:
         if matched and existing_secret and not overwrite:
             raise ValueError("该 API Key 环境变量已存在，需要明确确认覆盖")
         values = {env_name: secret, **(extra_values or {})}
+        for name in delete_names or set():
+            lines = [
+                line for line in lines if not re.match(rf"^\s*{re.escape(name)}\s*=", line)
+            ]
         for name, value in values.items():
             matches = [
                 i for i, line in enumerate(lines) if re.match(rf"^\s*{re.escape(name)}\s*=", line)
@@ -212,6 +222,8 @@ class ModelManager:
                 temporary.unlink()
         for name, value in values.items():
             os.environ[name] = value
+        for name in delete_names or set():
+            os.environ.pop(name, None)
 
     def _restore_dotenv_snapshot(
         self,
