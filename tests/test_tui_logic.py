@@ -15,7 +15,16 @@ from src.compat import StrEnum
 from src.core import ChatEngine, ChatEngineConfig, PresetManager, SessionManager, UserManager
 from src.core.chat_engine import ChatStreamEvent
 from src.interface.ui_protocol import UIProtocol
-from src.models.schemas import Message, ModelDefinition, Preset, Session, TokenStats, User
+from src.models.schemas import (
+    Message,
+    ModelCompareRequest,
+    ModelCompareResult,
+    ModelDefinition,
+    Preset,
+    Session,
+    TokenStats,
+    User,
+)
 from src.storage import SQLiteBackend
 from src.ui.tui.app import AsyncPrompt, TUIApplication, select_by_index_or_id
 from src.ui.tui.chat_view import render_chat_stream
@@ -820,6 +829,73 @@ def test_model_connection_status_cycles_one_two_three_dots() -> None:
         "   测试模型连接中...",
         "   测试模型连接中.",
     ]
+
+
+def test_model_compare_status_cycles_one_two_three_dots() -> None:
+    from src.ui.tui.app import _model_compare_status_text
+
+    assert [_model_compare_status_text(dots) for dots in (1, 2, 3, 1)] == [
+        "  多模型对比中.",
+        "  多模型对比中..",
+        "  多模型对比中...",
+        "  多模型对比中.",
+    ]
+
+
+async def test_model_compare_progress_animates_while_requests_are_pending(
+    app: TUIApplication,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    frames: list[str] = []
+    stopped: list[bool] = []
+    can_finish = asyncio.Event()
+    sleep_count = 0
+
+    class RecordingLive:
+        def __init__(self, initial, **_kwargs) -> None:
+            frames.append(str(initial))
+
+        def start(self) -> None:
+            pass
+
+        def update(self, value, *, refresh: bool = False) -> None:
+            assert refresh is True
+            frames.append(str(value))
+
+        def stop(self) -> None:
+            stopped.append(True)
+
+    class PendingService:
+        async def compare_models(self, request):
+            await can_finish.wait()
+            return ModelCompareResult(request_id=request.id, prompt=request.prompt)
+
+    real_sleep = asyncio.sleep
+
+    async def fast_sleep(_seconds: float) -> None:
+        nonlocal sleep_count
+        sleep_count += 1
+        if sleep_count == 3:
+            can_finish.set()
+        await real_sleep(0)
+
+    monkeypatch.setattr("src.ui.tui.app.Live", RecordingLive)
+    monkeypatch.setattr("src.ui.tui.app.asyncio.sleep", fast_sleep)
+    request = ModelCompareRequest(prompt="问题", model_names=["model-a", "model-b"])
+
+    result = await app._compare_models_with_progress(
+        PendingService(),  # type: ignore[arg-type]
+        request,
+    )
+
+    assert result.request_id == request.id
+    assert frames[:4] == [
+        "  多模型对比中...",
+        "  多模型对比中.",
+        "  多模型对比中..",
+        "  多模型对比中...",
+    ]
+    assert stopped == [True]
 
 
 def test_main_menu_screen_exists() -> None:

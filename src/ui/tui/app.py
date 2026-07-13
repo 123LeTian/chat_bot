@@ -28,7 +28,14 @@ from src.core import (
 )
 from src.core.chat_engine import ChatStreamEvent, answer_runtime_context_question
 from src.interface.ui_protocol import UIProtocol
-from src.models.schemas import ModelCompareRequest, Preset, Session, TokenStats, User
+from src.models.schemas import (
+    ModelCompareRequest,
+    ModelCompareResult,
+    Preset,
+    Session,
+    TokenStats,
+    User,
+)
 from src.ui.tui.chat_view import render_chat_stream
 from src.ui.tui.commands import parse_chat_command
 from src.ui.tui.menu_view import (
@@ -398,12 +405,42 @@ class TUIApplication(UIProtocol):
             chat_config=self.chat_engine.config,
             client_factory=self.chat_engine.client_factory,
         )
-        result = await service.compare_models(
-            ModelCompareRequest(prompt=prompt, model_names=selected_names)
+        result = await self._compare_models_with_progress(
+            service,
+            ModelCompareRequest(prompt=prompt, model_names=selected_names),
         )
         self._begin_page()
         render_model_compare_results(self.console, result)
         await self.prompt_once("  按 [Enter] 返回主菜单：")
+
+    async def _compare_models_with_progress(
+        self,
+        service: ModelCompareService,
+        request: ModelCompareRequest,
+    ) -> ModelCompareResult:
+        status = Live(
+            Text(_model_compare_status_text(3)),
+            console=self.console,
+            transient=True,
+            refresh_per_second=10,
+        )
+        status.start()
+
+        async def animate_status() -> None:
+            dots = 1
+            while True:
+                status.update(Text(_model_compare_status_text(dots)), refresh=True)
+                dots = dots % 3 + 1
+                await asyncio.sleep(0.35)
+
+        animation = asyncio.create_task(animate_status())
+        try:
+            return await service.compare_models(request)
+        finally:
+            animation.cancel()
+            with suppress(asyncio.CancelledError):
+                await animation
+            status.stop()
 
     # ── 新建聊天流程 ─────────────────────────────────────────
 
@@ -2085,6 +2122,10 @@ def _startup_status_text(dots: int) -> str:
 
 def _model_connection_status_text(dots: int) -> str:
     return f"   测试模型连接中{'.' * max(1, min(dots, 3))}"
+
+
+def _model_compare_status_text(dots: int) -> str:
+    return f"  多模型对比中{'.' * max(1, min(dots, 3))}"
 
 
 def available_models(config: Mapping[str, Any], default_model: str) -> list[str]:

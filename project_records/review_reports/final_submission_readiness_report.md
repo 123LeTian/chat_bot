@@ -32,7 +32,7 @@
 ## 质量门禁
 
 - Python：3.10.20。
-- Pytest：217 passed，1 skipped。
+- Pytest：219 passed，1 skipped。
 - 唯一跳过项：`RUN_MYSQL_TESTS=true` 控制的真实 MySQL 集成测试；既有隔离 MySQL
   专项和 REQ-001 三环境验收提供历史实测证据。
 - Ruff：通过。

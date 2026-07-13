@@ -5,7 +5,7 @@
 | 检查 | 结果 |
 |---|---|
 | `.venv\Scripts\python.exe --version` | Python 3.10.20 |
-| `.venv\Scripts\python.exe -m pytest -q -rs` | 217 passed，1 skipped |
+| `.venv\Scripts\python.exe -m pytest -q -rs` | 219 passed，1 skipped |
 | 唯一 skip | 真实 MySQL 可选集成测试默认关闭 |
 | `.venv\Scripts\ruff.exe check .` | All checks passed |
 | `.venv\Scripts\python.exe -m src.main --smoke` | Smoke check passed |

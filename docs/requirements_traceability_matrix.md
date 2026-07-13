@@ -1,6 +1,6 @@
 # Requirements Traceability Matrix
 
-Review basis: original requirements document `docs/需求说明文档.md` plus this traceability matrix. Core A-G requirements are implemented and covered by unit or integration tests unless noted. H1/H3/H4/H5 are reserved interfaces, not complete feature implementations. H2 is an explicit multi-model TUI workflow and concurrent service; automated tests use fake/mock clients. The current Python 3.10.20 suite passes with `217 passed, 1 skipped`.
+Review basis: original requirements document `docs/需求说明文档.md` plus this traceability matrix. Core A-G requirements are implemented and covered by unit or integration tests unless noted. H1/H3/H4/H5 are reserved interfaces, not complete feature implementations. H2 is an explicit multi-model TUI workflow and concurrent service; automated tests use fake/mock clients. The current Python 3.10.20 suite passes with `219 passed, 1 skipped`.
 
 | Requirement ID | Requirement Description | Implementation File(s) | Test File(s) | Status | Notes |
 |---|---|---|---|---|---|
