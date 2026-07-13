@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -16,6 +17,18 @@ from src.models.schemas import ModelDefinition, UserConfig
 from src.storage.base import StorageBackend
 
 ENV_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+class ModelConnectionError(ValueError):
+    """Sanitized model connection failure suitable for direct UI display."""
+
+
+def model_api_key_env_name(model_name: str, api_base_url: str = "") -> str:
+    """Return a deterministic, collision-resistant environment name for one model."""
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", model_name).strip("_").upper() or "CUSTOM"
+    identity = f"{api_base_url.strip().rstrip('/').casefold()}\n{model_name}"
+    digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:8].upper()
+    return f"MODEL_{slug[:80]}_{digest}_API_KEY"
 
 
 class ModelManager:
@@ -49,6 +62,7 @@ class ModelManager:
         model = next((item for item in await self.list_models() if item.id == model_id), None)
         if model is None:
             raise ValueError("模型不存在")
+        self._load_model_secret(model)
         return model
 
     async def get_model_by_name(self, model_name: str) -> ModelDefinition:
@@ -57,6 +71,7 @@ class ModelManager:
         )
         if model is None:
             raise ValueError("模型不存在")
+        self._load_model_secret(model)
         return model
 
     async def create_model(self, **fields: Any) -> ModelDefinition:
@@ -111,15 +126,40 @@ class ModelManager:
         self,
         model_id: str,
         probe: Callable[[ModelDefinition, str | None], Awaitable[bool]] | None = None,
+        *,
+        raise_on_error: bool = False,
     ) -> bool:
         model = await self.get_model(model_id)
+        if model.api_key_env_name == "API_KEY":
+            shared_models = [
+                item
+                for item in await self.list_models()
+                if not item.is_builtin and item.api_key_env_name == "API_KEY"
+            ]
+            if len(shared_models) > 1:
+                if raise_on_error:
+                    raise ModelConnectionError(
+                        "检测到多个旧模型共用 API_KEY。请编辑该模型并重新输入其 API Key，"
+                        "完成独立密钥迁移后再测试。"
+                    )
+                return False
         secret = os.environ.get(model.api_key_env_name) if model.api_key_env_name else None
         if probe is None:
             return model.is_builtin and model.model_name == "mock-chat"
         try:
-            return bool(await probe(model, secret))
-        except Exception:
+            connected = bool(await probe(model, secret))
+            if not connected and raise_on_error:
+                raise ModelConnectionError("模型返回了无效响应，请检查模型名称和服务状态。")
+            return connected
+        except ModelConnectionError:
+            raise
+        except Exception as exc:
+            if raise_on_error:
+                raise ModelConnectionError(_connection_error_message(exc)) from exc
             return False
+
+    def api_key_env_name_for(self, model_name: str, api_base_url: str = "") -> str:
+        return model_api_key_env_name(model_name, api_base_url)
 
     async def discover_model_ids(self, api_base_url: str, secret: str) -> list[str]:
         """Return model IDs from an OpenAI-compatible GET /models endpoint."""
@@ -164,37 +204,47 @@ class ModelManager:
         *,
         secret: str,
         overwrite: bool = False,
+        existing_model_id: str | None = None,
         **fields: Any,
     ) -> ModelDefinition:
         """Validate, atomically persist the secret, then persist non-secret metadata."""
         self._validate_custom_fields(fields, secret=secret)
         env_name = str(fields["api_key_env_name"]).strip()
         model_name = str(fields["model_name"]).strip()
+        custom_models = self._read_custom()
         existing = next(
-            (item for item in self._read_custom() if item.model_name == model_name),
+            (
+                item
+                for item in custom_models
+                if (existing_model_id and item.id == existing_model_id)
+                or (not existing_model_id and item.model_name == model_name)
+            ),
             None,
         )
+        referenced_elsewhere = {
+            item.api_key_env_name
+            for item in custom_models
+            if existing is None or item.id != existing.id
+        }
         obsolete_env_names = {
             existing.api_key_env_name
             for existing in [existing]
             if existing is not None
             and existing.api_key_env_name
             and existing.api_key_env_name != env_name
+            and existing.api_key_env_name != "API_KEY"
+            and existing.api_key_env_name not in referenced_elsewhere
         }
         previous_content = (
             self.dotenv_path.read_text(encoding="utf-8") if self.dotenv_path.exists() else None
         )
-        environment_names = {env_name, "API_BASE_URL", "MODEL_NAME", *obsolete_env_names}
+        environment_names = {env_name, *obsolete_env_names}
         previous_environment = {name: os.environ.get(name) for name in environment_names}
         await asyncio.to_thread(
             self.update_dotenv,
             env_name,
             secret,
             overwrite=overwrite,
-            extra_values={
-                "API_BASE_URL": str(fields["api_base_url"]).strip(),
-                "MODEL_NAME": model_name,
-            },
             delete_names=obsolete_env_names,
         )
         try:
@@ -333,6 +383,16 @@ class ModelManager:
                 return match.group(1)
         return None
 
+    def _load_model_secret(self, model: ModelDefinition) -> None:
+        if not self.dotenv_path.exists():
+            return
+        env_name = model.api_key_env_name
+        if not env_name or os.environ.get(env_name):
+            return
+        value = self._read_dotenv_value(env_name)
+        if value:
+            os.environ[env_name] = value
+
     def _restore_dotenv_value(self, env_name: str, value: str | None) -> None:
         lines = (
             self.dotenv_path.read_text(encoding="utf-8").splitlines(keepends=True)
@@ -410,3 +470,28 @@ class ModelManager:
             encoding="utf-8",
         )
         os.replace(temporary, self.path)
+
+
+def _connection_error_message(exc: Exception) -> str:
+    status = getattr(exc, "status_code", None)
+    response = getattr(exc, "response", None)
+    status = status or getattr(response, "status_code", None)
+    folded = f"{type(exc).__name__} {exc}".casefold()
+    if status == 401 or any(
+        marker in folded
+        for marker in ("authentication", "unauthorized", "invalid api key", "缺少环境变量")
+    ):
+        return "模型鉴权失败，请检查该模型的独立 API Key。"
+    if status == 403 or "forbidden" in folded or "permission" in folded:
+        return "模型访问被拒绝，请检查 API Key 权限和模型授权。"
+    if status == 404 or any(
+        marker in folded for marker in ("not found", "model_not_found", "does not exist")
+    ):
+        return "模型或 API 地址不存在，请检查模型名称和 Base URL。"
+    if status == 429 or any(marker in folded for marker in ("rate limit", "quota")):
+        return "模型服务限流或额度不足，请稍后重试并检查账户额度。"
+    if isinstance(exc, (TimeoutError, asyncio.TimeoutError)) or "timeout" in folded:
+        return "模型连接超时，请检查网络或稍后重试。"
+    if any(marker in folded for marker in ("connect", "network", "dns", "nameresolution")):
+        return "无法连接模型服务，请检查网络和 API Base URL。"
+    return "模型连接测试失败，请检查 API 地址、模型名称和服务状态。"

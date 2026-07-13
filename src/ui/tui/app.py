@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import signal
 import time
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Mapping
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from typing import Any
 
 from langchain_core.messages import HumanMessage
@@ -90,6 +91,10 @@ class AsyncPrompt:
         self.multiline_bindings = KeyBindings()
 
         @self.multiline_bindings.add("escape", "enter")
+        def insert_multiline_newline(event: object) -> None:
+            event.current_buffer.insert_text("\n")  # type: ignore[attr-defined]
+
+        @self.multiline_bindings.add("enter", eager=True)
         def submit_multiline(event: object) -> None:
             event.current_buffer.validate_and_handle()  # type: ignore[attr-defined]
 
@@ -110,14 +115,15 @@ class AsyncPrompt:
         with patch_stdout():
             return await self.session.prompt_async(prompt, is_password=True)
 
-    def erase_submitted_line(self) -> None:
-        """Erase the prompt/input row after Enter without redrawing chat history."""
+    def erase_submitted_line(self, line_count: int = 1) -> None:
+        """Erase submitted prompt rows without redrawing chat history."""
         if self.session is None:
             return
         output = self.session.app.output
-        output.cursor_up(1)
-        output.cursor_backward(999)
-        output.erase_end_of_line()
+        for _ in range(max(1, line_count)):
+            output.cursor_up(1)
+            output.cursor_backward(999)
+            output.erase_end_of_line()
         output.flush()
 
 
@@ -468,15 +474,18 @@ class TUIApplication(UIProtocol):
         while self.running:
             render_chat_commands_bar(self.console)
             try:
-                user_input = await self.prompt_once("  ▶ 输入消息，或输入 /help 查看命令：")
+                user_input = await self.prompt_once(
+                    "  ▶ 消息：",
+                    multiline=True,
+                )
             except (KeyboardInterrupt, EOFError):
                 self.console.print("\n已退出聊天。", style="yellow")
                 self._current_session = None
                 return
 
-            # prompt_toolkit has already echoed the submitted value. Remove only that
-            # input row before rendering the stable canonical [ You ] block.
-            self._erase_submitted_chat_line()
+            # prompt_toolkit has already echoed the submitted value. Remove its rows
+            # before rendering the stable canonical [ You ] block.
+            self._erase_submitted_chat_line(user_input)
 
             text = user_input.strip()
             if not text:
@@ -685,10 +694,12 @@ class TUIApplication(UIProtocol):
         )
 
     async def _process_chat_turn(
-        self, session: Session, user_input: str, preset: Preset | None
+        self,
+        session: Session,
+        user_input: str,
+        preset: Preset | None,
     ) -> None:
         """处理一轮对话。"""
-        # 用户消息气泡
         render_user_bubble(self.console, user_input)
 
         try:
@@ -706,9 +717,17 @@ class TUIApplication(UIProtocol):
                 if local_reply is not None
                 else self.chat_engine.stream_chat(session.id, user_input, preset)
             )
-            result = await render_chat_stream(
-                self.console, stream, model_name=turn_model, preset=turn_preset
-            )
+            stop_event = asyncio.Event()
+            with _capture_generation_interrupt(stop_event):
+                result = await render_chat_stream(
+                    self.console,
+                    stream,
+                    model_name=turn_model,
+                    preset=turn_preset,
+                    stop_event=stop_event,
+                )
+            if result.stopped and not result.content:
+                return
             await self.session_manager.save_ai_message_after_stream(
                 session.id,
                 result.content,
@@ -971,11 +990,13 @@ class TUIApplication(UIProtocol):
             try:
                 if choice == "a":
                     api_base_url = (await self.prompt_once("  ▸ API Base URL（必填）：")).strip()
-                    env_name = "API_KEY"
                     secret = (await self.prompt_secret("  ▸ API Key（必填，输入不回显）：")).strip()
                     model_name = await self._select_model_id(api_base_url, secret)
                     if model_name is None:
                         continue
+                    env_name = self.model_manager.api_key_env_name_for(
+                        model_name, api_base_url
+                    )
                     display_name = model_name
                     description = ""
                     overwrite = False
@@ -1066,14 +1087,38 @@ class TUIApplication(UIProtocol):
                         api_base_url = (
                             await self.prompt_once(f"  ▸ API Base URL [{selected.api_base_url}]：")
                         ).strip()
-                        await self.model_manager.update_model(
-                            selected.id,
-                            display_name=display or selected.display_name,
-                            model_name=model_name or selected.model_name,
-                            api_base_url=api_base_url or selected.api_base_url,
-                            api_key_env_name="API_KEY",
-                            description=description or selected.description,
-                        )
+                        secret = (
+                            await self.prompt_secret(
+                                "  ▸ 新 API Key（留空保留现有独立密钥，输入不回显）："
+                            )
+                        ).strip()
+                        effective_model_name = model_name or selected.model_name
+                        fields = {
+                            "display_name": display or selected.display_name,
+                            "model_name": effective_model_name,
+                            "api_base_url": api_base_url or selected.api_base_url,
+                            "description": description or selected.description,
+                        }
+                        if secret:
+                            await self.model_manager.save_model_with_secret(
+                                secret=secret,
+                                overwrite=True,
+                                existing_model_id=selected.id,
+                                api_key_env_name=self.model_manager.api_key_env_name_for(
+                                    effective_model_name, fields["api_base_url"]
+                                ),
+                                **fields,
+                            )
+                        else:
+                            if selected.api_key_env_name == "API_KEY":
+                                raise ValueError(
+                                    "旧模型仍使用共享 API_KEY，请输入该模型的 API Key 完成迁移"
+                                )
+                            await self.model_manager.update_model(
+                                selected.id,
+                                api_key_env_name=selected.api_key_env_name,
+                                **fields,
+                            )
                         feedback = "自定义模型已更新"
                     continue
                 self._flash(FlashLevel.ERROR, "错误：无效选项。")
@@ -1096,6 +1141,7 @@ class TUIApplication(UIProtocol):
         filtered_ids = model_ids
         filter_text = ""
         page = 0
+        page_feedback = ""
         while True:
             total_pages = max(
                 1,
@@ -1107,14 +1153,18 @@ class TUIApplication(UIProtocol):
             visible_ids = filtered_ids[start : start + MODEL_DISCOVERY_PAGE_SIZE]
 
             self.screen.begin_screen()
-            lines = [
+            lines = []
+            if page_feedback:
+                lines.append(f"  ⚠️ {page_feedback}")
+                page_feedback = ""
+            lines.extend([
                 "=" * 72,
                 "  🔎 选择 API 模型",
                 "-" * 72,
                 f"  API 地址：{api_base_url}",
                 "  API Key：••••••••",
                 f"  可用模型：{len(filtered_ids)} 个  |  第 {page + 1}/{total_pages} 页",
-            ]
+            ])
             if filter_text:
                 lines.append(f"  当前筛选：{filter_text}")
             lines.extend(["-" * 72])
@@ -1125,15 +1175,16 @@ class TUIApplication(UIProtocol):
                 )
             else:
                 lines.append("  未找到匹配的模型。")
-            lines.extend(
-                [
-                    "-" * 72,
-                    "  [n] 下一页  [p] 上一页  [f] 筛选"
-                    + ("  [c] 清除筛选" if filter_text else "")
-                    + "  [b] 取消",
-                    "=" * 72,
-                ]
-            )
+            navigation = []
+            if page < total_pages - 1:
+                navigation.append("[n] 下一页")
+            if page > 0:
+                navigation.append("[p] 上一页")
+            navigation.append("[f] 筛选")
+            if filter_text:
+                navigation.append("[c] 清除筛选")
+            navigation.append("[b] 取消")
+            lines.extend(["-" * 72, "  " + "  ".join(navigation), "=" * 72])
             self.console.print("\n".join(lines), markup=False)
 
             raw = (await self.prompt_once("  ▸ 请选择模型序号或操作：")).strip()
@@ -1143,10 +1194,14 @@ class TUIApplication(UIProtocol):
             if command == "n":
                 if page < total_pages - 1:
                     page += 1
+                else:
+                    page_feedback = "已经是最后一页。"
                 continue
             if command == "p":
                 if page > 0:
                     page -= 1
+                else:
+                    page_feedback = "已经是第一页。"
                 continue
             if command == "f":
                 filter_text = (await self.prompt_once("  ▸ 请输入模型 ID 关键词：")).strip()
@@ -1184,7 +1239,9 @@ class TUIApplication(UIProtocol):
         animation = asyncio.create_task(animate_status())
         try:
             return await self.model_manager.test_connection(
-                model_id, probe=self._probe_model_connection
+                model_id,
+                probe=self._probe_model_connection,
+                raise_on_error=True,
             )
         finally:
             animation.cancel()
@@ -1876,10 +1933,14 @@ class TUIApplication(UIProtocol):
             return await secret_ask(text)
         return await self.prompt.ask(text)
 
-    def _erase_submitted_chat_line(self) -> None:
+    def _erase_submitted_chat_line(self, content: str = "") -> None:
         erase = getattr(self.prompt, "erase_submitted_line", None)
         if callable(erase):
-            erase()
+            line_count = content.count("\n") + 1
+            try:
+                erase(line_count)
+            except TypeError:
+                erase()
 
     def sync_current_user(self, user: User | None) -> None:
         self.user_manager.current_user = user
@@ -1968,6 +2029,21 @@ def _prompt_tokens(stats: TokenStats | None) -> int:
     return stats.total_prompt_tokens if stats is not None else 0
 
 
+@contextmanager
+def _capture_generation_interrupt(stop_event: asyncio.Event):
+    """Turn Ctrl+C into a current-generation stop request while a model is streaming."""
+    try:
+        previous = signal.getsignal(signal.SIGINT)
+        signal.signal(signal.SIGINT, lambda _signum, _frame: stop_event.set())
+    except (ValueError, OSError):
+        yield
+        return
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
 async def _local_chat_response(
     session_id: str, model_name: str, content: str
 ) -> AsyncIterator[ChatStreamEvent]:
@@ -1989,8 +2065,15 @@ def _completion_tokens(stats: TokenStats | None) -> int:
 
 
 def _format_turn_token_usage(turn: TokenStats | None, total: TokenStats | None = None) -> str:
-    turn_prompt = turn.total_prompt_tokens if turn is not None else 0
-    turn_completion = turn.total_completion_tokens if turn is not None else 0
+    if turn is None:
+        total_prompt = total.total_prompt_tokens if total is not None else 0
+        total_completion = total.total_completion_tokens if total is not None else 0
+        return (
+            "本轮 token：不可用（生成已停止或供应商未返回）  "
+            f"累计 token：提示词 {total_prompt} / 生成 {total_completion}"
+        )
+    turn_prompt = turn.total_prompt_tokens
+    turn_completion = turn.total_completion_tokens
     total_prompt = total.total_prompt_tokens if total is not None else turn_prompt
     total_completion = total.total_completion_tokens if total is not None else turn_completion
     return (

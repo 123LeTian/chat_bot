@@ -173,6 +173,10 @@ def render_chat_header(
 
 def render_chat_commands_bar(console: Console) -> None:
     console.print(MINOR)
+    console.print(
+        "  Enter 发送  ·  Alt+Enter 换行  ·  生成时 Ctrl+C 停止  ·  /help 查看命令",
+        style="dim",
+    )
 
 
 def render_user_bubble(console: Console, content: str) -> None:

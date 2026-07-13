@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import signal
 import subprocess
 import sys
 from collections.abc import AsyncIterator
@@ -14,7 +15,7 @@ from src.compat import StrEnum
 from src.core import ChatEngine, ChatEngineConfig, PresetManager, SessionManager, UserManager
 from src.core.chat_engine import ChatStreamEvent
 from src.interface.ui_protocol import UIProtocol
-from src.models.schemas import Message, Preset, Session, TokenStats, User
+from src.models.schemas import Message, ModelDefinition, Preset, Session, TokenStats, User
 from src.storage import SQLiteBackend
 from src.ui.tui.app import AsyncPrompt, TUIApplication, select_by_index_or_id
 from src.ui.tui.chat_view import render_chat_stream
@@ -132,12 +133,14 @@ def test_async_prompt_uses_prompt_async_and_no_blocking_input_in_tui() -> None:
     assert "input(" not in tui_sources
 
 
-def test_multiline_prompt_has_real_escape_enter_submit_binding() -> None:
+def test_multiline_prompt_has_send_and_newline_bindings() -> None:
     from prompt_toolkit.keys import Keys
 
     prompt = AsyncPrompt()
-    bindings = prompt.multiline_bindings.get_bindings_for_keys((Keys.Escape, Keys.Enter))
-    assert len(bindings) == 1
+    newline = prompt.multiline_bindings.get_bindings_for_keys((Keys.Escape, Keys.Enter))
+    submit = prompt.multiline_bindings.get_bindings_for_keys((Keys.Enter,))
+    assert len(newline) == 1
+    assert len(submit) == 1
 
 
 def test_chat_input_erase_uses_prompt_toolkit_output_without_full_clear() -> None:
@@ -172,6 +175,50 @@ def test_chat_input_erase_uses_prompt_toolkit_output_without_full_clear() -> Non
     ]
 
 
+def test_chat_input_erase_removes_all_multiline_rows() -> None:
+    events: list[object] = []
+
+    class RecordingOutput:
+        def cursor_up(self, amount: int) -> None:
+            events.append(("cursor_up", amount))
+
+        def cursor_backward(self, amount: int) -> None:
+            events.append(("cursor_backward", amount))
+
+        def erase_end_of_line(self) -> None:
+            events.append("erase_end_of_line")
+
+        def flush(self) -> None:
+            events.append("flush")
+
+    prompt = AsyncPrompt()
+    prompt.session = type(
+        "SessionStub",
+        (),
+        {"app": type("AppStub", (), {"output": RecordingOutput()})()},
+    )()
+    prompt.erase_submitted_line(3)
+
+    assert events.count(("cursor_up", 1)) == 3
+    assert events.count("erase_end_of_line") == 3
+    assert events[-1] == "flush"
+
+
+def test_generation_interrupt_sets_stop_event_and_restores_handler() -> None:
+    from src.ui.tui.app import _capture_generation_interrupt
+
+    stop_event = asyncio.Event()
+    previous = signal.getsignal(signal.SIGINT)
+
+    with _capture_generation_interrupt(stop_event):
+        handler = signal.getsignal(signal.SIGINT)
+        assert callable(handler)
+        handler(signal.SIGINT, None)
+        assert stop_event.is_set()
+
+    assert signal.getsignal(signal.SIGINT) is previous
+
+
 async def test_render_chat_stream_consumes_chat_stream_event_protocol() -> None:
     async def events() -> AsyncIterator[ChatStreamEvent]:
         yield ChatStreamEvent(type="chunk", content="你")
@@ -198,10 +245,15 @@ async def test_render_chat_stream_consumes_chat_stream_event_protocol() -> None:
 async def test_chat_stream_shows_waiting_then_replaces_it_for_done_only(monkeypatch) -> None:
     lifecycle: list[str] = []
 
+    def renderable_text(renderable) -> str:
+        rendered = Console(record=True, width=80)
+        rendered.print(renderable)
+        return rendered.export_text()
+
     class FakeLive:
         def __init__(self, renderable, **kwargs) -> None:
             del kwargs
-            assert "thinking..." in renderable.plain
+            assert "正在等待响应..." in renderable_text(renderable)
 
         def start(self) -> None:
             lifecycle.append("start")
@@ -227,10 +279,15 @@ async def test_chat_stream_shows_waiting_then_replaces_it_for_done_only(monkeypa
 async def test_chat_waiting_block_includes_model_and_preset_label(monkeypatch) -> None:
     waiting_blocks = []
 
+    def renderable_text(renderable) -> str:
+        rendered = Console(record=True, width=80)
+        rendered.print(renderable)
+        return rendered.export_text().rstrip()
+
     class FakeLive:
         def __init__(self, renderable, **kwargs) -> None:
             del kwargs
-            waiting_blocks.append(renderable.plain)
+            waiting_blocks.append(renderable_text(renderable))
 
         def start(self) -> None:
             pass
@@ -252,8 +309,41 @@ async def test_chat_waiting_block_includes_model_and_preset_label(monkeypatch) -
     )
 
     assert waiting_blocks == [
-        "  [ AI ] (deepseek-v4-pro | 代码专家 (内置))\n  thinking..."
+        "  [ AI ] (deepseek-v4-pro | 代码专家 (内置))\n  正在等待响应..."
     ]
+
+
+async def test_chat_stream_renders_markdown_and_can_stop_with_partial_content() -> None:
+    first_chunk = asyncio.Event()
+    release_source = asyncio.Event()
+
+    async def events() -> AsyncIterator[ChatStreamEvent]:
+        yield ChatStreamEvent(
+            type="chunk",
+            content="## 标题\n\n```python\nprint('ok')\n```",
+            model_name="mock-chat",
+        )
+        first_chunk.set()
+        await release_source.wait()
+        yield ChatStreamEvent(type="done", content="不应到达", model_name="mock-chat")
+
+    stop_event = asyncio.Event()
+    console = Console(record=True, width=80)
+    rendering = asyncio.create_task(
+        render_chat_stream(console, events(), stop_event=stop_event)
+    )
+    await first_chunk.wait()
+    await asyncio.sleep(0)
+    stop_event.set()
+
+    result = await rendering
+
+    assert result.stopped is True
+    assert "print('ok')" in result.content
+    output = console.export_text()
+    assert "标题" in output
+    assert "print('ok')" in output
+    assert "已停止生成" in output
 
 
 async def test_chat_stream_stops_waiting_when_source_raises(monkeypatch) -> None:
@@ -1090,8 +1180,10 @@ def test_chat_commands_bar() -> None:
     console = Console(record=True, width=80)
     render_chat_commands_bar(console)
     output = console.export_text()
-    assert output.strip() == "-" * 72
-    assert "/help" not in output
+    assert output.startswith("-" * 72)
+    assert "Alt+Enter 换行" in output
+    assert "生成时 Ctrl+C 停止" in output
+    assert "/help 查看命令" in output
 
 
 def test_ascii_screens_have_no_vertical_or_box_borders() -> None:
@@ -1250,9 +1342,10 @@ async def test_unknown_chat_command_flash_precedes_complete_redrawn_chat_page(
         def __init__(self) -> None:
             self.answers = iter(["/menu'", "/menu"])
             self.messages = []
+            self.multiline = []
 
         async def ask(self, message: str, *, multiline: bool = False) -> str:
-            del multiline
+            self.multiline.append(multiline)
             self.messages.append(message)
             return next(self.answers)
 
@@ -1277,7 +1370,8 @@ async def test_unknown_chat_command_flash_precedes_complete_redrawn_chat_page(
     assert error_index < redrawn_header_index
     assert output.count(error) == 1
     assert len(app.prompt.messages) == 2  # type: ignore[union-attr]
-    assert all("输入消息" in message for message in app.prompt.messages)  # type: ignore[union-attr]
+    assert all(message == "  ▶ 消息：" for message in app.prompt.messages)  # type: ignore[union-attr]
+    assert app.prompt.multiline == [True, True]  # type: ignore[union-attr]
 
 
 def test_history_and_export_show_canonical_actions() -> None:
@@ -1514,7 +1608,7 @@ async def test_model_connection_failure_is_red_error_not_green_success(
             del multiline
             return next(self.answers)
 
-    async def failed_connection(_model_id: str, probe=None) -> bool:
+    async def failed_connection(_model_id: str, probe=None, **_kwargs) -> bool:
         del probe
         return False
 
@@ -1561,7 +1655,7 @@ async def test_model_connection_progress_animates_while_probe_is_pending(
         def stop(self) -> None:
             pass
 
-    async def pending_connection(_model_id: str, probe=None) -> bool:
+    async def pending_connection(_model_id: str, probe=None, **_kwargs) -> bool:
         del probe
         await probe_can_finish.wait()
         return True
@@ -1640,7 +1734,7 @@ async def test_normal_prompt_explicitly_disables_password_mode_after_secret(
     assert calls[2][1]["is_password"] is False
 
 
-async def test_new_model_form_uses_global_api_key_without_env_name_prompt(
+async def test_new_model_form_uses_isolated_api_key_without_env_name_prompt(
     app: TUIApplication, backend: SQLiteBackend, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     class QueuePrompt:
@@ -1680,7 +1774,9 @@ async def test_new_model_form_uses_global_api_key_without_env_name_prompt(
     await app._flow_model_config()
 
     assert len(saved) == 1
-    assert saved[0]["api_key_env_name"] == "API_KEY"
+    assert saved[0]["api_key_env_name"] == app.model_manager.api_key_env_name_for(
+        "deepseek-v4-pro", "https://api.deepseek.com/v1"
+    )
     assert saved[0]["api_base_url"] == "https://api.deepseek.com/v1"
     assert saved[0]["model_name"] == "deepseek-v4-pro"
     assert saved[0]["display_name"] == "deepseek-v4-pro"
@@ -1688,6 +1784,81 @@ async def test_new_model_form_uses_global_api_key_without_env_name_prompt(
     assert all(
         "模型名称" not in message and "模型 ID：" not in message for message in prompt.messages
     )
+
+
+async def test_editing_legacy_model_with_key_migrates_to_isolated_secret(
+    app: TUIApplication, backend: SQLiteBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    legacy = ModelDefinition(
+        id="custom:legacy", display_name="qwen", model_name="qwen3.7-plus",
+        api_base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+        api_key_env_name="API_KEY",
+    )
+
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["e", "2", "", "", "", "", "qwen-key", "b"])
+
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            del multiline
+            return next(self.answers)
+
+    saved: list[dict] = []
+
+    async def record_save(**fields):
+        saved.append(fields)
+
+    builtin = ModelDefinition(
+        id="builtin:mock-chat", display_name="mock-chat", model_name="mock-chat",
+        is_builtin=True,
+    )
+    user = await backend.create_user(User(username="legacy-model-migration-user"))
+    app.sync_current_user(user)
+    app.prompt = QueuePrompt()
+    monkeypatch.setattr(app.model_manager, "list_models", lambda: _async_value([builtin, legacy]))
+    monkeypatch.setattr(app.model_manager, "save_model_with_secret", record_save)
+
+    await app._flow_model_config()
+
+    assert saved[0]["existing_model_id"] == legacy.id
+    assert saved[0]["secret"] == "qwen-key"
+    assert saved[0]["api_key_env_name"] == app.model_manager.api_key_env_name_for(
+        legacy.model_name, legacy.api_base_url
+    )
+
+
+async def test_editing_legacy_model_requires_key_for_migration(
+    app: TUIApplication, backend: SQLiteBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    legacy = ModelDefinition(
+        id="custom:legacy", display_name="deepseek", model_name="deepseek-v4-pro",
+        api_base_url="https://api.deepseek.com/v1", api_key_env_name="API_KEY",
+    )
+
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["e", "2", "", "", "", "", "", "b"])
+
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            del multiline
+            return next(self.answers)
+
+    builtin = ModelDefinition(
+        id="builtin:mock-chat", display_name="mock-chat", model_name="mock-chat",
+        is_builtin=True,
+    )
+    user = await backend.create_user(User(username="legacy-model-blank-key-user"))
+    app.sync_current_user(user)
+    app.prompt = QueuePrompt()
+    monkeypatch.setattr(app.model_manager, "list_models", lambda: _async_value([builtin, legacy]))
+
+    await app._flow_model_config()
+
+    assert "旧模型仍使用共享 API_KEY" in app.console.export_text()
+
+
+async def _async_value(value):
+    return value
 
 
 async def test_new_model_form_auto_selects_single_discovered_model(
@@ -1830,3 +2001,33 @@ async def test_discovered_model_selection_can_filter_by_id(
     assert "当前筛选：deepseek" in output
     assert "可用模型：2 个  |  第 1/1 页" in output
     assert "[c] 清除筛选" in output
+
+
+async def test_discovered_model_selection_reports_page_boundary_commands(
+    app: TUIApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["p", "n", "2"])
+
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            del multiline
+            return next(self.answers)
+
+    async def discover(_api_base_url: str, _secret: str) -> list[str]:
+        return ["deepseek-v4-flash", "deepseek-v4-pro"]
+
+    app.prompt = QueuePrompt()
+    monkeypatch.setattr(app.model_manager, "discover_model_ids", discover)
+
+    selected = await app._select_model_id("https://api.deepseek.com/v1", "fake-key")
+
+    output = app.console.export_text()
+    assert selected == "deepseek-v4-pro"
+    assert output.count("已经是第一页") == 1
+    assert output.count("已经是最后一页") == 1
+    assert "⚠️ 已经是第一页。\n" + "=" * 72 in output
+    assert "⚠️ 已经是最后一页。\n" + "=" * 72 in output
+    navigation_lines = [line for line in output.splitlines() if "[f] 筛选" in line]
+    assert navigation_lines
+    assert all("[n] 下一页" not in line and "[p] 上一页" not in line for line in navigation_lines)
