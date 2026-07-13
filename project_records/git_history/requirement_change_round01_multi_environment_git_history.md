@@ -46,3 +46,24 @@ caches and the user's unrelated baseline changes were absent from staging.
 The user baseline changes in `src/core/model_manager.py`,
 `tests/test_model_manager.py`, `uv.lock`, and the unrelated external integration
 report remained outside the main commit.
+
+## Post-acceptance manual-test debug record
+
+The model-secret migration changes were already present in the user baseline
+when REQ-001 began, so they are recorded separately rather than attributed to
+the multi-environment implementation commit.
+
+- Debug commit: `fa88397df586e1555ce1de9574747bf551a346b7`
+  (`fix: migrate obsolete model secret names`)
+- Files: `src/core/model_manager.py`, `tests/test_model_manager.py`
+- Behavior: overwriting a custom model with a new API-key environment-variable
+  name removes the obsolete dotenv entry and process variable while preserving
+  atomic rollback behavior.
+- Focused tests: 9 passed.
+- Ruff: passed.
+- Full pytest: 180 passed, 1 skipped.
+- Diff check: passed with line-ending notices only.
+
+`uv.lock` remains uncommitted because its diff is a package-index mirror rewrite
+unrelated to this debug behavior. The pre-existing external integration report
+also remains untracked and uncommitted.
