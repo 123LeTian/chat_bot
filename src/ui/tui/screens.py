@@ -10,7 +10,7 @@ from rich.text import Text
 
 from src.compat import StrEnum
 from src.core.session_manager import SearchResult
-from src.models.schemas import ModelDefinition, Preset, Session, User
+from src.models.schemas import ModelDefinition, Preset, Session, TokenStats, User
 
 WIDTH = 72
 MAJOR = "=" * WIDTH
@@ -82,13 +82,24 @@ def render_flash(console: Console, flash: FlashMessage | None) -> None:
     console.print(Text(f"  {icons[flash.level]} {flash.text}", style=styles[flash.level]))
 
 
-def render_welcome_banner(console: Console) -> None:
+def render_welcome_banner(
+    console: Console,
+    *,
+    environment: str | None = None,
+    storage_type: str | None = None,
+) -> None:
+    details = []
+    if environment:
+        details.append(f"  环境：{environment.upper()}")
+    if storage_type:
+        details.append(f"  存储：{storage_type}")
     console.print(
         "\n".join(
             [
                 MAJOR,
                 "                  LANG-CHAIN",
                 "                   CHAT-BOT",
+                *details,
                 MAJOR,
             ]
         )
@@ -202,6 +213,20 @@ def render_chat_token_usage(
     console.print(
         f"  📊 Token 消耗\n     本轮: Prompt {turn_prompt} · Completion {turn_completion}\n"
         f"     累计: Prompt {total_prompt} · Completion {total_completion}"
+    )
+
+
+def render_session_token_stats(console: Console, stats: TokenStats) -> None:
+    total = stats.total_prompt_tokens + stats.total_completion_tokens
+    console.print(
+        _block(
+            "📊 当前会话 Token 统计",
+            [
+                f"提示词 Token：{stats.total_prompt_tokens}",
+                f"生成 Token：{stats.total_completion_tokens}",
+                f"Token 总计：{total}",
+            ],
+        )
     )
 
 
@@ -484,7 +509,9 @@ def render_help_panel(console: Console) -> None:
         "/new      - 新建聊天",
         "/history  - 查看历史会话",
         "/rename   - 重命名当前会话",
+        "/delete   - 删除当前会话（二次确认）",
         "/export   - 导出当前会话",
+        "/stats    - 查看当前会话 Token 统计",
         "/quit     - 退出程序",
     ]
     console.print(_input_page("🛠️ 可用命令", rows))

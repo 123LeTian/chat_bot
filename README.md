@@ -257,3 +257,11 @@ Real MySQL integration requires external service configuration. It runs only whe
 The TUI model-management page supports persisted custom model metadata, built-in read-only definitions, per-user defaults, and safe connection tests. API keys are never saved: configure only the environment-variable name on a model definition and provide its value through the process environment.
 
 Chat `/model` and `/preset` switches preserve message history and persist the new session state. `/preset` supports selecting “no preset”. `/help` commands propagate `/menu` and `/quit` to the application router.
+
+Additional chat commands:
+
+- `/delete` deletes the current session and all its messages after typing uppercase `DELETE`.
+- `/stats` shows persisted prompt, completion, and total token usage for the current session.
+
+The startup banner displays the active environment and storage backend without showing API keys or
+database credentials.

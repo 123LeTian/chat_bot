@@ -634,6 +634,85 @@ async def test_help_model_selection_does_not_clear_feedback_or_duplicate_header(
     assert output.index(feedback) < output.index(header)
 
 
+async def test_delete_current_session_requires_confirmation_and_returns_to_menu(
+    app: TUIApplication,
+    backend: SQLiteBackend,
+) -> None:
+    class QueuePrompt:
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            del multiline
+            return "DELETE"
+
+    user = await backend.create_user(User(username="delete-current-session-user"))
+    app.sync_current_user(user)
+    session = await backend.create_session(
+        Session(user_id=user.id, title="待删除会话", model_name="mock-chat")
+    )
+    await backend.add_message(Message(session_id=session.id, role="human", content="内容"))
+    app._current_session = session
+    app.prompt = QueuePrompt()  # type: ignore[assignment]
+    command = type("Command", (), {"name": "delete", "args": ""})()
+
+    result = await app._handle_chat_command(command, session, None)
+
+    assert result == "exit_chat"
+    assert await backend.get_session(session.id) is None
+    assert await backend.list_messages(session.id) == []
+    assert app._current_session is None
+    assert app._pending_flash is not None
+    assert app._pending_flash.text == "当前会话已删除。"
+
+
+async def test_delete_current_session_can_be_cancelled(
+    app: TUIApplication,
+    backend: SQLiteBackend,
+) -> None:
+    class QueuePrompt:
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            del multiline
+            return ""
+
+    user = await backend.create_user(User(username="cancel-delete-current-session-user"))
+    app.sync_current_user(user)
+    session = await backend.create_session(
+        Session(user_id=user.id, title="保留会话", model_name="mock-chat")
+    )
+    app._current_session = session
+    app.prompt = QueuePrompt()  # type: ignore[assignment]
+    command = type("Command", (), {"name": "delete", "args": ""})()
+
+    result = await app._handle_chat_command(command, session, None)
+
+    assert result == "chat_refreshed"
+    assert await backend.get_session(session.id) is not None
+    output = app.console.export_text()
+    assert "已取消删除" in output
+    assert "Chat: 保留会话" in output
+
+
+async def test_stats_command_shows_persisted_current_session_tokens(
+    app: TUIApplication,
+    backend: SQLiteBackend,
+) -> None:
+    user = await backend.create_user(User(username="current-session-stats-user"))
+    app.sync_current_user(user)
+    session = await backend.create_session(
+        Session(user_id=user.id, title="统计会话", model_name="mock-chat")
+    )
+    await backend.update_session_tokens(session.id, 12, 8)
+    app._current_session = session
+    command = type("Command", (), {"name": "stats", "args": ""})()
+
+    result = await app._handle_chat_command(command, session, None)
+
+    assert result == "chat_refreshed"
+    output = app.console.export_text()
+    assert "当前会话 Token 统计" in output
+    assert "提示词 Token：12" in output
+    assert "生成 Token：8" in output
+    assert "Token 总计：20" in output
+
+
 async def test_settings_shows_current_user_statistics(
     app: TUIApplication,
     backend: SQLiteBackend,
@@ -665,7 +744,9 @@ def test_parse_chat_commands() -> None:
     assert parse_chat_command("/menu").name == "menu"  # type: ignore[union-attr]
     assert parse_chat_command("/history") is not None
     assert parse_chat_command("/rename 新名称") is not None
+    assert parse_chat_command("/delete") is not None
     assert parse_chat_command("/export") is not None
+    assert parse_chat_command("/stats") is not None
     assert parse_chat_command("/model gpt-4.1") is not None
     assert parse_chat_command("/preset") is not None
     assert parse_chat_command("/clear") is not None
@@ -681,7 +762,10 @@ def test_parse_chat_commands() -> None:
 def test_command_help_entries() -> None:
     from src.ui.tui.commands import COMMAND_HELP
 
-    for name in ["menu", "new", "history", "rename", "export", "model", "preset", "quit", "help"]:
+    for name in [
+        "menu", "new", "history", "rename", "delete", "export", "stats",
+        "model", "preset", "quit", "help",
+    ]:
         assert name in COMMAND_HELP
         assert COMMAND_HELP[name]
 
@@ -697,6 +781,22 @@ def test_welcome_banner_exists() -> None:
     output = console.export_text()
     assert "LANG-CHAIN" in output
     assert "CHAT-BOT" in output
+
+
+def test_welcome_banner_shows_runtime_environment_and_storage() -> None:
+    from src.ui.tui.screens import render_welcome_banner
+
+    console = Console(record=True, width=80)
+    render_welcome_banner(
+        console,
+        environment="dev",
+        storage_type="sqlite",
+    )
+
+    output = console.export_text()
+    assert "环境：DEV" in output
+    assert "存储：sqlite" in output
+    assert "模型：" not in output
 
 
 def test_startup_status_cycles_one_two_three_dots() -> None:
@@ -820,7 +920,7 @@ def test_help_panel_exists() -> None:
     console = Console(record=True, width=80)
     render_help_panel(console)
     output = console.export_text()
-    for cmd in ["/menu", "/history", "/rename", "/export", "/q"]:
+    for cmd in ["/menu", "/history", "/rename", "/delete", "/export", "/stats", "/quit"]:
         assert cmd in output
 
 

@@ -66,6 +66,7 @@ from src.ui.tui.screens import (
     render_rename_session_prompt,
     render_search_prompt,
     render_search_results,
+    render_session_token_stats,
     render_system_settings,
     render_user_bubble,
     render_user_management,
@@ -191,7 +192,19 @@ class TUIApplication(UIProtocol):
     async def _run_welcome_flow(self) -> None:
         """欢迎 → 登录/创建 → 主菜单循环。"""
         self.screen.begin_screen()
-        render_welcome_banner(self.console)
+        app_config = self.config.get("app", {})
+        storage_config = self.config.get("storage", {})
+        environment = app_config.get("env", "dev") if isinstance(app_config, Mapping) else "dev"
+        storage_type = (
+            storage_config.get("type", "sqlite")
+            if isinstance(storage_config, Mapping)
+            else "sqlite"
+        )
+        render_welcome_banner(
+            self.console,
+            environment=str(environment),
+            storage_type=str(storage_type),
+        )
         started = self.clock()
 
         status = Live(
@@ -539,8 +552,15 @@ class TUIApplication(UIProtocol):
             changed = await self._rename_current_session(session)
             return "chat_refreshed" if changed else None
 
+        if name == "delete":
+            return await self._delete_current_session(session, preset)
+
         if name == "export":
             await self._export_current_session(session)
+            return "chat_refreshed"
+
+        if name == "stats":
+            await self._show_current_session_stats(session, preset)
             return "chat_refreshed"
 
         if name == "model":
@@ -645,6 +665,41 @@ class TUIApplication(UIProtocol):
             self._redraw_chat_feedback(
                 FlashLevel.ERROR, f"错误：导出失败：{exc}", session, self._current_preset
             )
+
+    async def _delete_current_session(
+        self, session: Session, preset: Preset | None
+    ) -> str | None:
+        self.screen.begin_screen()
+        render_delete_session_confirm(
+            self.console,
+            session,
+            format_preset_name(preset) if preset is not None else "—",
+        )
+        confirm = (await self.prompt_once("  ▶ 输入大写 DELETE 确认，直接回车取消：")).strip()
+        if confirm != "DELETE":
+            self._redraw_chat_feedback(
+                FlashLevel.INFO, "已取消删除。", session, preset
+            )
+            return "chat_refreshed"
+
+        await self.session_manager.delete_session(session.id, confirm=True)
+        self._current_session = None
+        self._current_preset = None
+        self._flash(FlashLevel.SUCCESS, "当前会话已删除。")
+        return "exit_chat"
+
+    async def _show_current_session_stats(
+        self, session: Session, preset: Preset | None
+    ) -> None:
+        stats = await self.session_manager.get_session_token_stats(session.id)
+        self.screen.begin_screen()
+        render_chat_header(
+            self.console,
+            self._current_session or session,
+            self.user_manager.require_current_user(),
+            self._current_preset if self._current_session is not None else preset,
+        )
+        render_session_token_stats(self.console, stats)
 
     async def _switch_model_in_chat(self, session: Session, model_name: str) -> Session | None:
         if not model_name:

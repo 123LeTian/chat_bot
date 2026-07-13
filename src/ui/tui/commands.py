@@ -31,7 +31,9 @@ COMMAND_HELP: dict[str, str] = {
     "new": "新建聊天",
     "history": "打开历史会话",
     "rename": "重命名当前会话",
+    "delete": "删除当前会话",
     "export": "导出当前会话",
+    "stats": "查看当前会话 Token 统计",
     "model": "切换当前会话模型",
     "preset": "切换当前会话预设",
     "clear": "清空屏幕但不删除会话",
@@ -78,4 +80,4 @@ def is_chat_command(text: str) -> bool:
 
 def command_requires_session(name: str) -> bool:
     """判断命令是否需要当前有活跃会话。"""
-    return name in {"rename", "export", "model", "preset", "clear"}
+    return name in {"rename", "delete", "export", "stats", "model", "preset", "clear"}
