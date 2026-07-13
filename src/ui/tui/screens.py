@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import StrEnum
 
 from rich.console import Console
 from rich.text import Text
 
+from src.compat import StrEnum
 from src.core.session_manager import SearchResult
 from src.models.schemas import ModelDefinition, Preset, Session, User
 

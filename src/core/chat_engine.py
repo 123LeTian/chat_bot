@@ -154,13 +154,17 @@ class ChatEngine:
         message_history = self.create_message_history(session_id)
         messages = await self.build_messages(message_history, user_input, preset)
         output_chunks: list[str] = []
+        usage_response: Any | None = None
         await self._log_llm_started(session_id)
         async for chunk in self._stream_with_retry(messages):
-            output_chunks.append(chunk)
-            yield ChatStreamEvent(type="chunk", content=chunk, model_name=self.model_name)
+            text = _chunk_to_text(chunk)
+            output_chunks.append(text)
+            if _extract_usage(chunk) is not None:
+                usage_response = chunk
+            yield ChatStreamEvent(type="chunk", content=text, model_name=self.model_name)
 
         content = "".join(output_chunks)
-        stats = self.parse_token_usage(messages, content, None)
+        stats = self.parse_token_usage(messages, content, usage_response)
         yield ChatStreamEvent(
             type="done",
             content=content,
@@ -269,7 +273,7 @@ class ChatEngine:
             total_completion_tokens=max(completion_tokens, 0),
         )
 
-    async def _stream_with_retry(self, messages: Sequence[BaseMessage]) -> AsyncIterator[str]:
+    async def _stream_with_retry(self, messages: Sequence[BaseMessage]) -> AsyncIterator[Any]:
         attempts = self.config.max_retries + 1
         last_error: Exception | None = None
         for attempt in range(attempts):
@@ -314,10 +318,10 @@ class ChatEngine:
                 model_name=self.model_name,
             )
 
-    async def _call_model_astream(self, messages: Sequence[BaseMessage]) -> AsyncIterator[str]:
+    async def _call_model_astream(self, messages: Sequence[BaseMessage]) -> AsyncIterator[Any]:
         model = self._get_model()
         async for chunk in model.astream(messages):
-            yield _chunk_to_text(chunk)
+            yield chunk
 
     def _get_model(self) -> Any:
         if self._model is not None:
@@ -332,6 +336,7 @@ class ChatEngine:
                 api_key=self.config.api_key,
                 base_url=self.config.api_base_url,
                 streaming=self.config.streaming,
+                stream_usage=True,
                 timeout=self.config.timeout_seconds,
                 max_retries=self.config.max_retries,
             )
@@ -361,6 +366,7 @@ class ModelClientFactory:
             api_key=secret,
             base_url=definition.api_base_url,
             streaming=config.streaming,
+            stream_usage=True,
             timeout=config.timeout_seconds,
             max_retries=config.max_retries,
         )

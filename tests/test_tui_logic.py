@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from rich.console import Console
 
+from src.compat import StrEnum
 from src.core import ChatEngine, ChatEngineConfig, PresetManager, SessionManager, UserManager
 from src.core.chat_engine import ChatStreamEvent
 from src.interface.ui_protocol import UIProtocol
@@ -53,6 +54,14 @@ def test_menu_command_routes() -> None:
     assert route_main_menu_command("?") == "unknown"
     assert route_preset_menu_command("3") == "edit"
     assert route_preset_menu_command("x") == "unknown"
+
+
+def test_str_enum_compatibility_contract() -> None:
+    class Example(StrEnum):
+        VALUE = "value"
+
+    assert isinstance(Example.VALUE, str)
+    assert str(Example.VALUE) == "value"
 
 
 def test_widget_formatters() -> None:

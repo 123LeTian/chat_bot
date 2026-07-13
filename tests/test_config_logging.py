@@ -15,6 +15,7 @@ from src.core import (
     StructuredLogger,
     UserManager,
 )
+from src.core.config_manager import ConfigError, EnvironmentSettings
 from src.storage import SQLiteBackend
 
 
@@ -71,6 +72,62 @@ MYSQL_PASSWORD=secret-db-password
     assert chat_config.mock_mode is True
     assert chat_config.timeout_seconds == 9
     assert chat_config.max_retries == 4
+
+
+def test_environment_settings_types_and_process_precedence(
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env_path = tmp_path / ".env"
+    env_path.write_text(
+        "MOCK_MODE=true\nMYSQL_PORT=3306\nMODEL_NAME=file-model\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("MODEL_NAME", "process-model")
+
+    settings = EnvironmentSettings(_env_file=env_path, _env_file_encoding="utf-8")
+
+    assert settings.mock_mode is True
+    assert settings.mysql_port == 3306
+    assert settings.model_name == "process-model"
+
+
+def test_config_manager_rejects_invalid_typed_environment_without_echoing_value(
+    tmp_path,
+) -> None:
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config.yaml").write_text("storage:\n  type: sqlite\n", encoding="utf-8")
+    (tmp_path / "config" / "logging.yaml").write_text("log_dir: logs\n", encoding="utf-8")
+    invalid_value = "not-a-secret-port"
+    (tmp_path / ".env").write_text(f"MYSQL_PORT={invalid_value}\n", encoding="utf-8")
+
+    with pytest.raises(ConfigError, match="环境变量配置格式无效") as error:
+        ConfigManager(tmp_path).load()
+
+    assert invalid_value not in str(error.value)
+
+
+def test_config_manager_validates_complete_yaml_tree(tmp_path) -> None:
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config.yaml").write_text(
+        """
+storage:
+  type: sqlite
+llm:
+  default_model: mock-chat
+  timeout_seconds: invalid-timeout
+export:
+  markdown_extension: markdown
+""",
+        encoding="utf-8",
+    )
+    (tmp_path / "config" / "logging.yaml").write_text(
+        "log_dir: logs\nformat: json\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ConfigError, match="配置文件字段类型或取值无效"):
+        ConfigManager(tmp_path).load()
 
 
 async def test_structured_logger_writes_jsonl_and_redacts_sensitive_fields(tmp_path) -> None:

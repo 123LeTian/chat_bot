@@ -6,7 +6,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import StrEnum
+
+from src.compat import StrEnum
 
 
 class CommandResult(StrEnum):

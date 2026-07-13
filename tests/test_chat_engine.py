@@ -231,3 +231,34 @@ def test_model_factory_uses_api_key_loaded_into_config(
     assert isinstance(client, FakeRealClient)
     assert captured["api_key"] == "fake-config-key"
     assert captured["model"] == "provider-chat"
+    assert captured["stream_usage"] is True
+
+
+async def test_stream_chat_uses_provider_token_metadata(backend: SQLiteBackend) -> None:
+    _user, session = await create_session(backend)
+
+    class UsageChunk:
+        def __init__(self, content: str, usage_metadata=None) -> None:
+            self.content = content
+            self.usage_metadata = usage_metadata
+
+    class UsageModel:
+        async def astream(self, _messages):
+            yield UsageChunk("provider ")
+            yield UsageChunk(
+                "answer",
+                {"input_tokens": 17, "output_tokens": 4},
+            )
+
+    engine = ChatEngine(
+        backend,
+        ChatEngineConfig(mock_mode=False, model_name="provider-chat", api_key="test-key"),
+        model=UsageModel(),
+    )
+
+    events = await collect_events(engine, session.id, "token metadata")
+
+    assert events[-1].content == "provider answer"
+    assert events[-1].token_stats is not None
+    assert events[-1].token_stats.total_prompt_tokens == 17
+    assert events[-1].token_stats.total_completion_tokens == 4

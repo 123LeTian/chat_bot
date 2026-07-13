@@ -2,28 +2,121 @@
 
 from __future__ import annotations
 
-import os
 from copy import deepcopy
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
-from dotenv import dotenv_values
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-SENSITIVE_ENV_KEYS = {
-    "API_KEY",
-    "API_BASE_URL",
-    "MODEL_NAME",
-    "MOCK_MODE",
-    "STORAGE_TYPE",
-    "MYSQL_HOST",
-    "MYSQL_PORT",
-    "MYSQL_USER",
-    "MYSQL_PASSWORD",
-    "MYSQL_DATABASE",
-}
+class EnvironmentSettings(BaseSettings):
+    """Typed environment overrides loaded from .env and the process."""
+
+    model_config = SettingsConfigDict(extra="ignore", case_sensitive=True)
+
+    api_key: str | None = Field(default=None, alias="API_KEY")
+    api_base_url: str | None = Field(default=None, alias="API_BASE_URL")
+    model_name: str | None = Field(default=None, alias="MODEL_NAME")
+    mock_mode: bool | None = Field(default=None, alias="MOCK_MODE")
+    storage_type: str | None = Field(default=None, alias="STORAGE_TYPE")
+    mysql_host: str | None = Field(default=None, alias="MYSQL_HOST")
+    mysql_port: int | None = Field(default=None, alias="MYSQL_PORT")
+    mysql_user: str | None = Field(default=None, alias="MYSQL_USER")
+    mysql_password: str | None = Field(default=None, alias="MYSQL_PASSWORD")
+    mysql_database: str | None = Field(default=None, alias="MYSQL_DATABASE")
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def empty_string_is_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+
+class ConfigSection(BaseModel):
+    """Base class that preserves supported extension keys."""
+
+    model_config = ConfigDict(extra="allow")
+
+
+class SQLiteSettings(ConfigSection):
+    path: str = "data/sqlite/app.db"
+
+
+class FileBackendSettings(ConfigSection):
+    path: str = "data/file_backend"
+
+
+class MySQLSettings(ConfigSection):
+    host: str | None = None
+    port: int | None = Field(default=None, ge=1, le=65535)
+    user: str | None = None
+    password: str | None = None
+    database: str | None = None
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def unresolved_placeholder_is_unset(cls, value: object) -> object:
+        if isinstance(value, str) and value.startswith("${") and value.endswith("}"):
+            return None
+        return value
+
+
+class StorageSettings(ConfigSection):
+    type: Literal["sqlite", "mysql", "file"] = "sqlite"
+    sqlite: SQLiteSettings = Field(default_factory=SQLiteSettings)
+    file_backend: FileBackendSettings = Field(default_factory=FileBackendSettings)
+    mysql: MySQLSettings = Field(default_factory=MySQLSettings)
+
+
+class LLMProviderSettings(ConfigSection):
+    name: str = Field(min_length=1)
+    provider: str = Field(min_length=1)
+    description: str = ""
+
+
+class LLMSettings(ConfigSection):
+    default_model: str = Field(default="mock-chat", min_length=1)
+    api_base_url: str | None = None
+    api_key: str | None = None
+    timeout_seconds: float = Field(default=30, gt=0)
+    max_retries: int = Field(default=2, ge=0)
+    mock_mode: bool = True
+    models: list[LLMProviderSettings] = Field(default_factory=list)
+
+
+class TUISettings(ConfigSection):
+    app_title: str = Field(default="langchain-chat", min_length=1)
+    enable_markdown: bool = True
+    stream_refresh_per_token: bool = True
+    input_multiline: bool = True
+
+
+class ExportSettings(ConfigSection):
+    base_dir: str = Field(default="data/users", min_length=1)
+    markdown_extension: str = Field(default=".md", pattern=r"^\.[A-Za-z0-9]+$")
+    filename_date_format: str = Field(default="%Y%m%d", min_length=1)
+
+
+class LoggingSettings(ConfigSection):
+    level: str = Field(default="INFO", min_length=1)
+    log_dir: str = Field(default="logs", min_length=1)
+    app_log: str = Field(default="app.jsonl", min_length=1)
+    error_log: str = Field(default="error.jsonl", min_length=1)
+    format: Literal["json"] = "json"
+
+
+class ApplicationSettings(BaseSettings):
+    """Typed representation of merged YAML and environment configuration."""
+
+    model_config = SettingsConfigDict(extra="allow")
+
+    storage: StorageSettings = Field(default_factory=StorageSettings)
+    llm: LLMSettings = Field(default_factory=LLMSettings)
+    tui: TUISettings = Field(default_factory=TUISettings)
+    export: ExportSettings = Field(default_factory=ExportSettings)
+    logging: LoggingSettings = Field(default_factory=LoggingSettings)
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "storage": {
@@ -111,6 +204,10 @@ class ConfigManager:
         env_values = self._load_env_values()
         self._apply_env_overrides(config, env_values)
         if validate:
+            try:
+                config = ApplicationSettings.model_validate(config).model_dump(mode="python")
+            except ValidationError as exc:
+                raise ConfigError("配置文件字段类型或取值无效") from exc
             self._validate(config)
         return config
 
@@ -124,18 +221,17 @@ class ConfigManager:
             raise ConfigError(f"配置文件顶层必须是映射结构: {path}")
         return loaded
 
-    def _load_env_values(self) -> dict[str, str]:
-        values: dict[str, str] = {}
-        if self.env_path.exists():
-            for key, value in dotenv_values(self.env_path).items():
-                if key in SENSITIVE_ENV_KEYS and value is not None:
-                    values[key] = value
-        for key in SENSITIVE_ENV_KEYS:
-            if key in os.environ:
-                values[key] = os.environ[key]
-        return values
+    def _load_env_values(self) -> dict[str, object]:
+        try:
+            settings = EnvironmentSettings(
+                _env_file=self.env_path if self.env_path.exists() else None,
+                _env_file_encoding="utf-8",
+            )
+        except ValidationError as exc:
+            raise ConfigError("环境变量配置格式无效，请检查布尔值和端口等字段") from exc
+        return settings.model_dump(by_alias=True, exclude_none=True)
 
-    def _apply_env_overrides(self, config: dict[str, Any], env_values: dict[str, str]) -> None:
+    def _apply_env_overrides(self, config: dict[str, Any], env_values: dict[str, object]) -> None:
         storage = _ensure_mapping(config, "storage")
         llm = _ensure_mapping(config, "llm")
         mysql = _ensure_mapping(storage, "mysql")
@@ -145,7 +241,7 @@ class ConfigManager:
         if value := env_values.get("MYSQL_HOST"):
             mysql["host"] = value
         if value := env_values.get("MYSQL_PORT"):
-            mysql["port"] = int(value)
+            mysql["port"] = value
         if value := env_values.get("MYSQL_USER"):
             mysql["user"] = value
         if value := env_values.get("MYSQL_PASSWORD"):
@@ -160,7 +256,7 @@ class ConfigManager:
         if value := env_values.get("MODEL_NAME"):
             llm["default_model"] = value
         if value := env_values.get("MOCK_MODE"):
-            llm["mock_mode"] = _parse_bool(value)
+            llm["mock_mode"] = value
 
     def _validate(self, config: dict[str, Any]) -> None:
         storage = config.get("storage")
@@ -202,7 +298,3 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
         else:
             merged[key] = value
     return merged
-
-
-def _parse_bool(value: str) -> bool:
-    return value.strip().lower() in {"1", "true", "yes", "on"}
