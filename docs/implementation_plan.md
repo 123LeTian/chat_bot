@@ -102,3 +102,13 @@
 - 确认 project_records 完整。
 - 输出最终交付说明和 3W1H 总结。
 - commit/tag 建议：`step10-gitee-ready`。
+
+## 第一次需求变更与扩展：REQ-001 多环境配置隔离
+
+- [x] 严格实现 `APP_ENV=dev|test|prod`，缺失时默认 dev，非法值立即失败。
+- [x] 实现基础 YAML 与环境 YAML 深度合并，以及环境 dotenv 和进程变量优先级。
+- [x] 提供三套无秘密 YAML 与 dotenv 模板，隔离 dev/test SQLite 数据路径。
+- [x] 自动化验证配置、秘密选择、优先级、非法环境及 dev/test 数据写入隔离。
+- [x] 使用隔离非生产 MySQL 完成 prod 核心流程、三环境交叉隔离和清理验收。
+
+REQ-001 已通过三环境业务流程、MySQL 事务、交叉隔离和零残留验收。

@@ -54,7 +54,7 @@ tests/                   Unit and integration tests
 
 Runtime data is intentionally excluded from Git:
 
-- `.env`
+- `.env`, `.env.dev`, `.env.test`, `.env.prod`
 - `data/`
 - `logs/`
 - `*.db`, `*.sqlite`, `*.sqlite3`
@@ -79,16 +79,37 @@ If a local package mirror fails, you can temporarily use the official index for 
 $env:UV_DEFAULT_INDEX='https://pypi.org/simple'
 ```
 
-## Configure `.env`
+## Select an Environment
 
-Copy the example file locally:
+`APP_ENV` accepts exactly `dev`, `test`, or `prod`; when it is absent the safe
+application default is `dev`. Configuration precedence is:
 
-```bash
-cp .env.example .env
+```text
+safe code defaults < config.yaml < config.{APP_ENV}.yaml
+  < .env.{APP_ENV} < process environment
 ```
 
-Use `.env` for local-only secrets and deployment overrides. Do not commit it.
-Default tests and mock mode do not require a real API key.
+PowerShell:
+
+```powershell
+$env:APP_ENV = 'dev'
+Copy-Item .env.dev.example .env.dev
+uv run python -m src.main
+```
+
+POSIX-compatible shell:
+
+```bash
+export APP_ENV=test
+cp .env.test.example .env.test
+uv run python -m src.main
+```
+
+Use only the selected `.env.{APP_ENV}` for local secrets. Process variables
+override that file. Never commit a real environment file. Default tests and
+mock mode do not require a real API key. Production startup fails unless all
+required MySQL settings are supplied; acceptance must use an isolated,
+non-production MySQL instance.
 
 Important variables:
 

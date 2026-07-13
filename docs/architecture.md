@@ -313,3 +313,15 @@ acceptance-oriented view.
 `ModelManager` owns the safe model catalog. Built-in definitions come from application configuration and are read-only; custom definitions are stored atomically as UTF-8 JSON. Only an API-key environment-variable name is stored. Per-user model defaults use `UserConfig` storage.
 
 Session model and preset switches are business operations on `SessionManager`. `StorageBackend.update_session_preset()` is implemented consistently by SQLite, MySQL, and File backends, so reloading a session preserves the selected preset (including an explicit no-preset value).
+
+## 18. REQ-001 多环境配置边界
+
+`APP_ENV` 只能由进程环境选择，严格接受 `dev`、`test`、`prod`，缺失时为
+`dev`。加载优先级为：代码安全默认值 < `config.yaml` <
+`config.{APP_ENV}.yaml` < `.env.{APP_ENV}` < 进程环境变量。YAML 使用结构化深度
+合并，最终完整配置树仍由 Pydantic 校验。
+
+通用 `.env` 不参与默认加载。`ConfigManager` 只向 `ModelManager` 传递当前环境的
+dotenv 路径和模板路径，避免 TUI 模型配置写入其他环境。异常只报告字段或环境，
+不输出秘密值。dev 与 test 使用不同 SQLite 路径；prod 强制使用 MySQL，并在主流程
+连接前校验 host、port、user、password、database 均已配置。

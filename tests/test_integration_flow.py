@@ -189,6 +189,32 @@ async def test_user_isolation_and_delete_confirmation(
         await user_manager.delete_user(alice.id)
 
 
+async def test_dev_and_test_database_writes_are_isolated(tmp_path: Path) -> None:
+    identifiers = {
+        "dev": "requirement_change_round01_dev_user",
+        "test": "requirement_change_round01_test_user",
+    }
+    backends: dict[str, SQLiteBackend] = {}
+    try:
+        for env, username in identifiers.items():
+            backend = SQLiteBackend(
+                {"storage": {"sqlite": {"path": str(tmp_path / env / "app.db")}}}
+            )
+            await backend.initialize()
+            await backend.create_user(User(username=username))
+            backends[env] = backend
+
+        for env, backend in backends.items():
+            own = await backend.get_user_by_username(identifiers[env])
+            other_env = "test" if env == "dev" else "dev"
+            other = await backend.get_user_by_username(identifiers[other_env])
+            assert own is not None
+            assert other is None
+    finally:
+        for backend in backends.values():
+            await backend.close()
+
+
 def test_config_and_smoke_do_not_require_real_api(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -205,7 +231,8 @@ llm:
         encoding="utf-8",
     )
     (tmp_path / "config" / "logging.yaml").write_text("log_dir: logs\n", encoding="utf-8")
-    (tmp_path / ".env").write_text(
+    (tmp_path / "config.test.yaml").write_text("{}\n", encoding="utf-8")
+    (tmp_path / ".env.test").write_text(
         "MODEL_NAME=env-mock\nMOCK_MODE=true\nAPI_KEY=test-placeholder\n",
         encoding="utf-8",
     )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, Literal
@@ -107,18 +108,23 @@ class LoggingSettings(ConfigSection):
     format: Literal["json"] = "json"
 
 
+class AppSettings(ConfigSection):
+    env: Literal["dev", "test", "prod"] = "dev"
+
+
 class ApplicationSettings(BaseSettings):
     """Typed representation of merged YAML and environment configuration."""
 
     model_config = SettingsConfigDict(extra="allow")
 
+    app: AppSettings = Field(default_factory=AppSettings)
     storage: StorageSettings = Field(default_factory=StorageSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     tui: TUISettings = Field(default_factory=TUISettings)
     export: ExportSettings = Field(default_factory=ExportSettings)
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
-
 DEFAULT_CONFIG: dict[str, Any] = {
+    "app": {"env": "dev"},
     "storage": {
         "type": "sqlite",
         "sqlite": {"path": "data/sqlite/app.db"},
@@ -172,19 +178,25 @@ class ConfigError(RuntimeError):
 
 
 class ConfigManager:
-    """按默认值、config.yaml、logging.yaml、.env/环境变量顺序加载配置。"""
+    """Load safe defaults, base/environment YAML, environment secrets, then process env."""
 
     def __init__(
         self,
         project_root: str | Path | None = None,
         config_path: str | Path = "config.yaml",
         logging_config_path: str | Path = "config/logging.yaml",
-        env_path: str | Path = ".env",
+        env_path: str | Path | None = None,
     ) -> None:
         self.project_root = Path(project_root or PROJECT_ROOT)
         self.config_path = self._resolve(config_path)
         self.logging_config_path = self._resolve(logging_config_path)
-        self.env_path = self._resolve(env_path)
+        self.environment = self._select_environment()
+        self.environment_config_path = self.project_root / f"config.{self.environment}.yaml"
+        self.env_path = (
+            self._resolve(env_path)
+            if env_path is not None
+            else self.project_root / f".env.{self.environment}"
+        )
 
     def load(self, *, require_files: bool = True, validate: bool = True) -> dict[str, Any]:
         config = deepcopy(DEFAULT_CONFIG)
@@ -192,6 +204,16 @@ class ConfigManager:
             raise ConfigError(f"缺失配置文件: {self.config_path}")
         if self.config_path.exists():
             config = _deep_merge(config, self._read_yaml(self.config_path))
+
+        if require_files and not self.environment_config_path.exists():
+            raise ConfigError(f"缺失环境配置文件: {self.environment_config_path}")
+        if self.environment_config_path.exists():
+            config = _deep_merge(config, self._read_yaml(self.environment_config_path))
+        config["app"] = _deep_merge(config.get("app", {}), {"env": self.environment})
+        config["dotenv_path"] = str(self.env_path)
+        config["dotenv_template_path"] = str(
+            self.project_root / f".env.{self.environment}.example"
+        )
 
         if require_files and not self.logging_config_path.exists():
             raise ConfigError(f"缺失日志配置文件: {self.logging_config_path}")
@@ -214,6 +236,13 @@ class ConfigManager:
     def _resolve(self, path: str | Path) -> Path:
         candidate = Path(path)
         return candidate if candidate.is_absolute() else self.project_root / candidate
+
+    @staticmethod
+    def _select_environment() -> Literal["dev", "test", "prod"]:
+        value = os.environ.get("APP_ENV", "dev")
+        if value not in {"dev", "test", "prod"}:
+            raise ConfigError("APP_ENV 必须严格设置为 dev、test 或 prod")
+        return value  # type: ignore[return-value]
 
     def _read_yaml(self, path: Path) -> dict[str, Any]:
         loaded = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
@@ -255,7 +284,7 @@ class ConfigManager:
             llm["api_key"] = value
         if value := env_values.get("MODEL_NAME"):
             llm["default_model"] = value
-        if value := env_values.get("MOCK_MODE"):
+        if (value := env_values.get("MOCK_MODE")) is not None:
             llm["mock_mode"] = value
 
     def _validate(self, config: dict[str, Any]) -> None:
@@ -265,6 +294,13 @@ class ConfigManager:
         storage_type = storage.get("type")
         if storage_type not in {"sqlite", "mysql", "file"}:
             raise ConfigError("storage.type 必须是 sqlite、mysql 或 file")
+        if self.environment == "prod":
+            if storage_type != "mysql":
+                raise ConfigError("prod 环境必须使用 MySQL 存储")
+            mysql = storage.get("mysql")
+            required = ("host", "port", "user", "password", "database")
+            if not isinstance(mysql, dict) or any(not mysql.get(key) for key in required):
+                raise ConfigError("prod 环境缺少必需的 MySQL 配置")
 
         llm = config.get("llm")
         if not isinstance(llm, dict):

@@ -1,0 +1,7 @@
+storage:
+  type: sqlite
+  sqlite:
+    path: data/test/sqlite/app.db
+llm:
+  default_model: mock-chat
+  mock_mode: true

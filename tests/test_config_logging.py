@@ -19,6 +19,10 @@ from src.core.config_manager import ConfigError, EnvironmentSettings
 from src.storage import SQLiteBackend
 
 
+def _write_environment_yaml(root, env: str = "test", content: str = "{}\n") -> None:
+    (root / f"config.{env}.yaml").write_text(content, encoding="utf-8")
+
+
 def test_config_manager_loads_yaml_logging_and_env_overrides(
     tmp_path,
     monkeypatch: pytest.MonkeyPatch,
@@ -50,7 +54,8 @@ format: json
 """,
         encoding="utf-8",
     )
-    (tmp_path / ".env").write_text(
+    _write_environment_yaml(tmp_path)
+    (tmp_path / ".env.test").write_text(
         """
 MODEL_NAME=env-model
 MOCK_MODE=true
@@ -98,8 +103,9 @@ def test_config_manager_rejects_invalid_typed_environment_without_echoing_value(
     (tmp_path / "config").mkdir()
     (tmp_path / "config.yaml").write_text("storage:\n  type: sqlite\n", encoding="utf-8")
     (tmp_path / "config" / "logging.yaml").write_text("log_dir: logs\n", encoding="utf-8")
+    _write_environment_yaml(tmp_path)
     invalid_value = "not-a-secret-port"
-    (tmp_path / ".env").write_text(f"MYSQL_PORT={invalid_value}\n", encoding="utf-8")
+    (tmp_path / ".env.test").write_text(f"MYSQL_PORT={invalid_value}\n", encoding="utf-8")
 
     with pytest.raises(ConfigError, match="环境变量配置格式无效") as error:
         ConfigManager(tmp_path).load()
@@ -125,8 +131,86 @@ export:
         "log_dir: logs\nformat: json\n",
         encoding="utf-8",
     )
+    _write_environment_yaml(tmp_path)
 
     with pytest.raises(ConfigError, match="配置文件字段类型或取值无效"):
+        ConfigManager(tmp_path).load()
+
+
+def test_app_env_defaults_to_dev_and_rejects_invalid_values(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config.yaml").write_text("storage:\n  type: sqlite\n", encoding="utf-8")
+    (tmp_path / "config" / "logging.yaml").write_text("log_dir: logs\n", encoding="utf-8")
+    _write_environment_yaml(tmp_path)
+    monkeypatch.delenv("APP_ENV", raising=False)
+    _write_environment_yaml(tmp_path, "dev")
+    manager = ConfigManager(tmp_path)
+    assert manager.environment == "dev"
+    assert manager.load()["app"]["env"] == "dev"
+
+    for invalid in ("", "DEV", "staging", " dev"):
+        monkeypatch.setenv("APP_ENV", invalid)
+        with pytest.raises(ConfigError, match="APP_ENV"):
+            ConfigManager(tmp_path)
+
+
+def test_environment_yaml_deep_merge_and_environment_secret_isolation(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config.yaml").write_text(
+        "llm:\n  default_model: base\n  timeout_seconds: 17\n  max_retries: 5\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "config" / "logging.yaml").write_text("log_dir: logs\n", encoding="utf-8")
+    for env in ("dev", "test", "prod"):
+        storage = "mysql" if env == "prod" else "sqlite"
+        extra = (
+            "  mysql:\n    host: host\n    port: 3306\n    user: user\n"
+            "    password: password\n    database: db\n"
+            if env == "prod"
+            else f"  sqlite:\n    path: {env}.db\n"
+        )
+        _write_environment_yaml(
+            tmp_path,
+            env,
+            f"storage:\n  type: {storage}\n{extra}llm:\n  default_model: {env}-yaml\n",
+        )
+        (tmp_path / f".env.{env}").write_text(
+            f"MODEL_NAME={env}-secret-sentinel\nMOCK_MODE=true\n", encoding="utf-8"
+        )
+
+    for env in ("dev", "test", "prod"):
+        monkeypatch.setenv("APP_ENV", env)
+        monkeypatch.delenv("MODEL_NAME", raising=False)
+        config = ConfigManager(tmp_path).load()
+        assert config["llm"]["default_model"] == f"{env}-secret-sentinel"
+        assert config["llm"]["timeout_seconds"] == 17
+        assert config["llm"]["max_retries"] == 5
+
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("MODEL_NAME", "process-model")
+    assert ConfigManager(tmp_path).load()["llm"]["default_model"] == "process-model"
+
+    monkeypatch.setenv("MOCK_MODE", "false")
+    monkeypatch.setenv("API_KEY", "configured-test-placeholder")
+    assert ConfigManager(tmp_path).load()["llm"]["mock_mode"] is False
+
+
+def test_prod_requires_complete_mysql_configuration(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config.yaml").write_text("storage:\n  type: sqlite\n", encoding="utf-8")
+    (tmp_path / "config" / "logging.yaml").write_text("log_dir: logs\n", encoding="utf-8")
+    _write_environment_yaml(tmp_path, "prod", "storage:\n  type: mysql\n")
+    monkeypatch.setenv("APP_ENV", "prod")
+    for name in ("MYSQL_HOST", "MYSQL_PORT", "MYSQL_USER", "MYSQL_PASSWORD", "MYSQL_DATABASE"):
+        monkeypatch.delenv(name, raising=False)
+
+    with pytest.raises(ConfigError, match="缺少必需的 MySQL"):
         ConfigManager(tmp_path).load()
 
 

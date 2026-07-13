@@ -112,3 +112,9 @@ Step 9 review basis: original requirements document `docs/需求说明文档.md`
 | F 一次性反馈 | `_flash/_begin_page` 覆盖模型、预设、导出重绘路径 | flash 顺序、单次消费和连接错误测试 | 已测试 |
 | G 中英文批量序号 | `parse_index_selection` 局部 Unicode 规范化和严格校验 | Unicode/非法输入参数化测试 | 已测试 |
 | H 用户上下文和长列表顺序 | 搜索/导出 renderer 传 User；导出标题先于条目 | 页面渲染及导出顺序测试 | 已测试 |
+
+## 第一次需求变更与扩展
+
+| 编号 | 需求 | 实现 | 测试证据 | 状态 |
+|---|---|---|---|---|
+| REQ-001 | dev/test/prod 配置、秘密和数据源隔离 | `src/core/config_manager.py`, `config.yaml`, `config.dev.yaml`, `config.test.yaml`, `config.prod.yaml`, `.env.*.example`, `scripts/verify_multi_environment.py` | 配置/集成专项测试；三环境业务流程；MySQL 事务回滚、交叉隔离及零残留验证 | 已完成 |

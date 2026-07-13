@@ -26,7 +26,13 @@ REQUIRED_CONFIG_FILES = (
     "pyproject.toml",
     "requirements.txt",
     ".env.example",
+    ".env.dev.example",
+    ".env.test.example",
+    ".env.prod.example",
     "config.yaml",
+    "config.dev.yaml",
+    "config.test.yaml",
+    "config.prod.yaml",
     "config/presets.yaml",
     "config/logging.yaml",
 )

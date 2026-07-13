@@ -1,5 +1,8 @@
 # langchain-chat 全局配置。
-# 敏感信息请放入 .env，本文件只保存可提交的默认值和占位配置。
+# 敏感信息请放入当前环境的 .env.{APP_ENV}，本文件只保存安全基础值。
+
+app:
+  env: dev
 
 storage:
   # 可选值：sqlite | mysql | file。当前教学默认使用 sqlite。
@@ -11,7 +14,7 @@ storage:
     # 文件后端用于教学和调试，后续实现时也必须保持异步读写。
     path: data/file_backend
   mysql:
-    # 密码必须来自 .env 的 MYSQL_PASSWORD，不允许写入真实密码。
+    # MySQL 参数必须由当前环境文件或进程环境变量注入。
     host: ${MYSQL_HOST}
     port: ${MYSQL_PORT}
     user: ${MYSQL_USER}

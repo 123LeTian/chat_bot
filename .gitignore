@@ -1,5 +1,8 @@
 # 本地敏感配置
 .env
+.env.*
+!.env.example
+!.env.*.example
 
 # 运行期数据与日志
 data/
@@ -21,7 +24,6 @@ build/
 *.egg-info/
 
 # 明确保留的项目资料
-!.env.example
 !config/
 !docs/
 !project_records/

@@ -1,0 +1,5 @@
+storage:
+  type: mysql
+llm:
+  default_model: default-openai-compatible
+  mock_mode: true
