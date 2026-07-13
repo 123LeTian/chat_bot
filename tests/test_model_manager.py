@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from io import BytesIO
 
 import pytest
 
@@ -201,6 +202,71 @@ async def test_connection_probe_exceptions_are_controlled(tmp_path) -> None:
         raise TimeoutError("fake secret must stay internal")
 
     assert await manager.test_connection("builtin:mock-chat", probe=broken_probe) is False
+
+
+@pytest.mark.asyncio
+async def test_model_discovery_reads_openai_compatible_ids(tmp_path, monkeypatch) -> None:
+    storage = FileBackend(base_path=tmp_path / "store")
+    await storage.initialize()
+    manager = ModelManager(storage, {})
+    captured = {}
+
+    class Response(BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            self.close()
+
+    def fake_urlopen(request, timeout):
+        captured["url"] = request.full_url
+        captured["authorization"] = request.get_header("Authorization")
+        captured["timeout"] = timeout
+        return Response(
+            b'{"data":[{"id":"deepseek-v4-flash"},{"id":"deepseek-v4-pro"}]}'
+        )
+
+    monkeypatch.setattr("src.core.model_manager.urlopen", fake_urlopen)
+
+    assert await manager.discover_model_ids(
+        "https://api.deepseek.com/v1/", "fake-discovery-key"
+    ) == ["deepseek-v4-flash", "deepseek-v4-pro"]
+    assert captured == {
+        "url": "https://api.deepseek.com/v1/models",
+        "authorization": "Bearer fake-discovery-key",
+        "timeout": 10,
+    }
+
+
+@pytest.mark.asyncio
+async def test_model_discovery_deduplicates_ids_and_rejects_unsupported_payload(
+    tmp_path, monkeypatch
+) -> None:
+    storage = FileBackend(base_path=tmp_path / "store")
+    await storage.initialize()
+    manager = ModelManager(storage, {})
+
+    class Response(BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            self.close()
+
+    monkeypatch.setattr(
+        "src.core.model_manager.urlopen",
+        lambda *_args, **_kwargs: Response(b'{"data":[{"id":"one"},{"id":"one"}]}'),
+    )
+    assert await manager.discover_model_ids("https://provider.example/v1", "fake-key") == [
+        "one"
+    ]
+
+    monkeypatch.setattr(
+        "src.core.model_manager.urlopen",
+        lambda *_args, **_kwargs: Response(b'{"models":["unsupported"]}'),
+    )
+    with pytest.raises(ValueError, match="自动获取模型失败"):
+        await manager.discover_model_ids("https://provider.example/v1", "fake-key")
 
 
 @pytest.mark.asyncio

@@ -325,3 +325,11 @@ Session model and preset switches are business operations on `SessionManager`. `
 dotenv 路径和模板路径，避免 TUI 模型配置写入其他环境。异常只报告字段或环境，
 不输出秘密值。dev 与 test 使用不同 SQLite 路径；prod 强制使用 MySQL，并在主流程
 连接前校验 host、port、user、password、database 均已配置。
+
+### 第二次验收运行边界
+
+`scripts.verify_multi_environment` 作为模块运行，使用
+`requirement_change_round02_` 专用标识。每个环境执行预设、两轮 Memory 对话、
+模型切换、搜索、重命名和导出；prod 通过独立 aiomysql 连接逐表确认五类实体写入，
+验证显式事务回滚，并在 finally 中按本次精确用户 ID 级联清理。未完成的环境也按
+本次 run_id 定位用户清理，防止验收断言失败留下运行数据。

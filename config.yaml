@@ -33,6 +33,8 @@ llm:
       description: OpenAI 兼容接口占位，真实调用需配置 .env。
   timeout_seconds: 30
   max_retries: 2
+  # 每次请求最多附带的最近历史消息数；更早内容可由会话摘要承接。
+  context_recent_messages: 24
   mock_mode: true
 
 tui:

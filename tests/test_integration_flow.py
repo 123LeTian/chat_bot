@@ -282,3 +282,16 @@ def test_tui_boundaries_and_async_stream_contract() -> None:
     assert "PromptSession" in prompt_source
     assert "prompt_async" in prompt_source
     assert "ChatStreamEvent" in render_source
+
+
+def test_round02_live_acceptance_script_covers_all_entity_cleanup_markers() -> None:
+    from scripts.verify_multi_environment import MYSQL_TABLE_MARKERS, PREFIX
+
+    assert PREFIX == "requirement_change_round02_"
+    assert MYSQL_TABLE_MARKERS == {
+        "users": "username",
+        "sessions": "title",
+        "messages": "content",
+        "presets": "name",
+        "user_configs": "value",
+    }

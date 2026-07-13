@@ -9,6 +9,8 @@ import re
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 from src.models.schemas import ModelDefinition, UserConfig
 from src.storage.base import StorageBackend
@@ -118,6 +120,44 @@ class ModelManager:
             return bool(await probe(model, secret))
         except Exception:
             return False
+
+    async def discover_model_ids(self, api_base_url: str, secret: str) -> list[str]:
+        """Return model IDs from an OpenAI-compatible GET /models endpoint."""
+        base_url = api_base_url.strip()
+        parsed = urlparse(base_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            raise ValueError("API Base URL 必须是包含有效主机的 http:// 或 https:// URL")
+        if not secret.strip():
+            raise ValueError("API Key 不能为空")
+        try:
+            return await asyncio.to_thread(self._fetch_model_ids, base_url, secret)
+        except Exception as exc:
+            raise ValueError("自动获取模型失败，请手动填写模型 ID") from exc
+
+    @staticmethod
+    def _fetch_model_ids(api_base_url: str, secret: str) -> list[str]:
+        request = Request(
+            f"{api_base_url.rstrip('/')}/models",
+            headers={
+                "Accept": "application/json",
+                "Authorization": f"Bearer {secret}",
+            },
+            method="GET",
+        )
+        with urlopen(request, timeout=10) as response:  # noqa: S310 - URL is user configured.
+            payload = json.load(response)
+        data = payload.get("data") if isinstance(payload, Mapping) else None
+        if not isinstance(data, list):
+            raise ValueError("模型列表响应格式无效")
+        model_ids: list[str] = []
+        for item in data:
+            model_id = item.get("id") if isinstance(item, Mapping) else None
+            clean_id = model_id.strip() if isinstance(model_id, str) else ""
+            if clean_id and clean_id not in model_ids:
+                model_ids.append(clean_id)
+        if not model_ids:
+            raise ValueError("模型列表为空")
+        return model_ids
 
     async def save_model_with_secret(
         self,
@@ -319,8 +359,6 @@ class ModelManager:
         ):
             if not str(fields.get(field, "")).strip():
                 raise ValueError(f"{label}不能为空")
-        from urllib.parse import urlparse
-
         parsed = urlparse(str(fields["api_base_url"]).strip())
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
             raise ValueError("API Base URL 必须是包含有效主机的 http:// 或 https:// URL")

@@ -118,3 +118,12 @@ Step 9 review basis: original requirements document `docs/需求说明文档.md`
 | 编号 | 需求 | 实现 | 测试证据 | 状态 |
 |---|---|---|---|---|
 | REQ-001 | dev/test/prod 配置、秘密和数据源隔离 | `src/core/config_manager.py`, `config.yaml`, `config.dev.yaml`, `config.test.yaml`, `config.prod.yaml`, `.env.*.example`, `scripts/verify_multi_environment.py` | 配置/集成专项测试；三环境业务流程；MySQL 事务回滚、交叉隔离及零残留验证 | 已完成 |
+
+### 第二次验收增量证据
+
+| 要求 | 实现 | 验证 | 状态 |
+|---|---|---|---|
+| 本轮标识与失败清理 | `requirement_change_round02_`；完整环境和中途失败环境均按本次用户精确清理 | `test_round02_live_acceptance_script_covers_all_entity_cleanup_markers`；真实脚本运行 | 通过 |
+| 三环境完整业务流 | 预设、两轮对话、标题、Memory、模型切换、搜索、重命名、导出 | `python -m scripts.verify_multi_environment` | 通过 |
+| prod 五实体与事务 | 独立 MySQL 查询 users/sessions/messages/presets/user_configs，显式 rollback | 专用 `mysql:8.4` 容器真实运行 | 通过 |
+| 交叉隔离与零残留 | 三数据源互不可见；prod 五表专用前缀均归零 | 真实脚本运行 | 通过 |

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterable, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import suppress
 from typing import Any
 
@@ -24,7 +24,7 @@ from src.core import (
     SessionManager,
     UserManager,
 )
-from src.core.chat_engine import ChatStreamEvent
+from src.core.chat_engine import ChatStreamEvent, answer_runtime_context_question
 from src.interface.ui_protocol import UIProtocol
 from src.models.schemas import Preset, Session, TokenStats, User
 from src.ui.tui.chat_view import render_chat_stream
@@ -78,6 +78,8 @@ from src.ui.tui.widgets import (
     build_statistics_panel,
     build_users_table,
 )
+
+MODEL_DISCOVERY_PAGE_SIZE = 12
 
 
 class AsyncPrompt:
@@ -438,7 +440,7 @@ class TUIApplication(UIProtocol):
 
     # ── 聊天循环 ─────────────────────────────────────────────
 
-    async def _run_chat_loop(self, session: Session, preset: Preset | None) -> None:
+    async def _run_chat_loop(self, session: Session, preset: Preset | None) -> str | None:
         """聊天主循环。"""
         user = self.user_manager.require_current_user()
         self._current_session = session
@@ -489,11 +491,11 @@ class TUIApplication(UIProtocol):
                 result = await self._handle_chat_command(cmd, session, self._current_preset)
                 if result == "exit_chat":
                     self._current_session = None
-                    return
+                    return "main_menu"
                 if result == "exit_app":
                     self.running = False
                     self._current_session = None
-                    return
+                    return "exit_app"
                 session = self._current_session or session
                 continue
 
@@ -696,9 +698,14 @@ class TUIApplication(UIProtocol):
             session = await self.session_manager.get_session(session.id)
             self._current_session = session
 
-            stream = self.chat_engine.stream_chat(session.id, user_input, preset)
             turn_model = session.model_name
             turn_preset = preset
+            local_reply = answer_runtime_context_question(user_input, turn_model, turn_preset)
+            stream = (
+                _local_chat_response(session.id, turn_model, local_reply)
+                if local_reply is not None
+                else self.chat_engine.stream_chat(session.id, user_input, preset)
+            )
             result = await render_chat_stream(
                 self.console, stream, model_name=turn_model, preset=turn_preset
             )
@@ -723,7 +730,7 @@ class TUIApplication(UIProtocol):
 
     # ── 历史会话 ─────────────────────────────────────────────
 
-    async def _flow_history_sessions(self) -> None:
+    async def _flow_history_sessions(self) -> str | None:
         """历史会话管理。"""
         page_size = 4
         page = 0
@@ -783,7 +790,9 @@ class TUIApplication(UIProtocol):
                     await self.prompt_once(f"  ▶ 请输入要{labels[choice.lower()]}的会话序号：")
                 ).strip()
                 if choice.lower() == "l":
-                    await self._load_session_by_index(sessions, index)
+                    navigation = await self._load_session_by_index(sessions, index)
+                    if navigation is not None:
+                        return navigation
                 elif choice.lower() == "r":
                     feedback = await self._rename_session_by_index(sessions, index)
                 else:
@@ -800,14 +809,18 @@ class TUIApplication(UIProtocol):
                 feedback = await self._rename_session_by_index(sessions, choice[2:].strip())
                 continue
 
-            # 纯数字：加载会话
             if choice.isdigit():
-                await self._load_session_by_index(sessions, choice)
+                self._flash(
+                    FlashLevel.ERROR,
+                    "错误：请先输入 l，再选择要加载的会话序号。",
+                )
                 continue
 
             self._flash(FlashLevel.ERROR, f"错误：无效操作：{choice}")
 
-    async def _load_session_by_index(self, sessions: list[Session], choice: str) -> None:
+    async def _load_session_by_index(
+        self, sessions: list[Session], choice: str
+    ) -> str | None:
         if not choice.isdigit():
             self._flash(FlashLevel.ERROR, "错误：请输入有效序号。")
             return
@@ -815,9 +828,10 @@ class TUIApplication(UIProtocol):
         if 0 <= index < len(sessions):
             session = sessions[index]
             preset = await self.preset_manager.resolve_preset(session.preset_id)
-            await self._run_chat_loop(session, preset)
+            return await self._run_chat_loop(session, preset)
         else:
             self._flash(FlashLevel.ERROR, "错误：序号超出范围。")
+        return None
 
     async def _delete_session_by_index(self, sessions: list[Session], choice: str) -> str | None:
         if not choice.isdigit():
@@ -956,20 +970,14 @@ class TUIApplication(UIProtocol):
                 return
             try:
                 if choice == "a":
-                    display_name = (await self.prompt_once("  ▸ 显示名称：")).strip()
-                    model_name = (await self.prompt_once("  ▸ 模型名称：")).strip()
                     api_base_url = (await self.prompt_once("  ▸ API Base URL（必填）：")).strip()
                     env_name = "API_KEY"
-                    self.model_manager._validate_custom_fields(
-                        {
-                            "display_name": display_name,
-                            "model_name": model_name,
-                            "api_base_url": api_base_url,
-                            "api_key_env_name": env_name,
-                        }
-                    )
                     secret = (await self.prompt_secret("  ▸ API Key（必填，输入不回显）：")).strip()
-                    description = (await self.prompt_once("  ▸ 描述（可空）：")).strip()
+                    model_name = await self._select_model_id(api_base_url, secret)
+                    if model_name is None:
+                        continue
+                    display_name = model_name
+                    description = ""
                     overwrite = False
                     try:
                         await self.model_manager.save_model_with_secret(
@@ -1033,9 +1041,7 @@ class TUIApplication(UIProtocol):
                         user.default_model = selected.model_name
                         feedback = f"默认模型已更新为：{selected.model_name}"
                     elif choice == "t":
-                        ok = await self.model_manager.test_connection(
-                            selected.id, probe=self._probe_model_connection
-                        )
+                        ok = await self._test_model_connection_with_progress(selected.id)
                         if ok:
                             feedback = "模型连接测试成功"
                         else:
@@ -1073,6 +1079,118 @@ class TUIApplication(UIProtocol):
                 self._flash(FlashLevel.ERROR, "错误：无效选项。")
             except ValueError as exc:
                 self._flash(FlashLevel.ERROR, f"错误：{exc}")
+
+    async def _select_model_id(self, api_base_url: str, secret: str) -> str | None:
+        try:
+            model_ids = await self.model_manager.discover_model_ids(api_base_url, secret)
+        except ValueError as exc:
+            if "自动获取模型失败" not in str(exc):
+                raise
+            self.console.print("  ⚠️ 自动获取模型失败，请手动填写模型 ID。", style="yellow")
+            return (await self.prompt_once("  ▸ 手动填写模型 ID：")).strip()
+
+        if len(model_ids) == 1:
+            self.console.print(f"  已自动选择：{model_ids[0]}", style="green")
+            return model_ids[0]
+
+        filtered_ids = model_ids
+        filter_text = ""
+        page = 0
+        while True:
+            total_pages = max(
+                1,
+                (len(filtered_ids) + MODEL_DISCOVERY_PAGE_SIZE - 1)
+                // MODEL_DISCOVERY_PAGE_SIZE,
+            )
+            page = min(page, total_pages - 1)
+            start = page * MODEL_DISCOVERY_PAGE_SIZE
+            visible_ids = filtered_ids[start : start + MODEL_DISCOVERY_PAGE_SIZE]
+
+            self.screen.begin_screen()
+            lines = [
+                "=" * 72,
+                "  🔎 选择 API 模型",
+                "-" * 72,
+                f"  API 地址：{api_base_url}",
+                "  API Key：••••••••",
+                f"  可用模型：{len(filtered_ids)} 个  |  第 {page + 1}/{total_pages} 页",
+            ]
+            if filter_text:
+                lines.append(f"  当前筛选：{filter_text}")
+            lines.extend(["-" * 72])
+            if visible_ids:
+                lines.extend(
+                    f"  [{index}] {model_id}"
+                    for index, model_id in enumerate(visible_ids, start=start + 1)
+                )
+            else:
+                lines.append("  未找到匹配的模型。")
+            lines.extend(
+                [
+                    "-" * 72,
+                    "  [n] 下一页  [p] 上一页  [f] 筛选"
+                    + ("  [c] 清除筛选" if filter_text else "")
+                    + "  [b] 取消",
+                    "=" * 72,
+                ]
+            )
+            self.console.print("\n".join(lines), markup=False)
+
+            raw = (await self.prompt_once("  ▸ 请选择模型序号或操作：")).strip()
+            command = raw.lower()
+            if command == "b":
+                return None
+            if command == "n":
+                if page < total_pages - 1:
+                    page += 1
+                continue
+            if command == "p":
+                if page > 0:
+                    page -= 1
+                continue
+            if command == "f":
+                filter_text = (await self.prompt_once("  ▸ 请输入模型 ID 关键词：")).strip()
+                folded = filter_text.casefold()
+                filtered_ids = [item for item in model_ids if folded in item.casefold()]
+                page = 0
+                continue
+            if command == "c" and filter_text:
+                filter_text = ""
+                filtered_ids = model_ids
+                page = 0
+                continue
+            if raw.isdigit():
+                selected_index = int(raw) - 1
+                if start <= selected_index < start + len(visible_ids):
+                    return filtered_ids[selected_index]
+            self.console.print("  ⚠️ 请输入当前页中的模型序号或有效操作。", style="yellow")
+
+    async def _test_model_connection_with_progress(self, model_id: str) -> bool:
+        status = Live(
+            Text(_model_connection_status_text(3)),
+            console=self.console,
+            transient=True,
+            refresh_per_second=10,
+        )
+        status.start()
+
+        async def animate_status() -> None:
+            dots = 1
+            while True:
+                status.update(Text(_model_connection_status_text(dots)), refresh=True)
+                dots = dots % 3 + 1
+                await asyncio.sleep(0.35)
+
+        animation = asyncio.create_task(animate_status())
+        try:
+            return await self.model_manager.test_connection(
+                model_id, probe=self._probe_model_connection
+            )
+        finally:
+            animation.cancel()
+            with suppress(asyncio.CancelledError):
+                await animation
+            status.stop()
 
     async def _probe_model_connection(self, definition: Any, secret: str | None) -> bool:
         del secret
@@ -1795,6 +1913,10 @@ def _startup_status_text(dots: int) -> str:
     return f"  ⚙️ 正在检查用户状态{'.' * max(1, min(dots, 3))}"
 
 
+def _model_connection_status_text(dots: int) -> str:
+    return f"   测试模型连接中{'.' * max(1, min(dots, 3))}"
+
+
 def available_models(config: Mapping[str, Any], default_model: str) -> list[str]:
     llm_config = config.get("llm", {}) if isinstance(config, Mapping) else {}
     models = llm_config.get("models", []) if isinstance(llm_config, Mapping) else []
@@ -1844,6 +1966,22 @@ def parse_index_selection(raw: str, size: int) -> list[int]:
 
 def _prompt_tokens(stats: TokenStats | None) -> int:
     return stats.total_prompt_tokens if stats is not None else 0
+
+
+async def _local_chat_response(
+    session_id: str, model_name: str, content: str
+) -> AsyncIterator[ChatStreamEvent]:
+    """Return authoritative application metadata without spending an API request."""
+    yield ChatStreamEvent(
+        type="done",
+        content=content,
+        token_stats=TokenStats(
+            session_id=session_id,
+            total_prompt_tokens=0,
+            total_completion_tokens=0,
+        ),
+        model_name=model_name,
+    )
 
 
 def _completion_tokens(stats: TokenStats | None) -> int:

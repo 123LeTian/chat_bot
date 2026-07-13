@@ -306,6 +306,91 @@ async def test_chat_turn_saves_user_before_ai_and_consumes_stream(
     assert (await backend.get_session_token_stats(session.id)).total_completion_tokens == 0
 
 
+async def test_chat_turn_answers_model_identity_without_calling_model(
+    app: TUIApplication,
+    backend: SQLiteBackend,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = await backend.create_user(User(username="model-identity"))
+    app.sync_current_user(user)
+    session = await backend.create_session(
+        Session(user_id=user.id, title="测试", model_name="qwen3.7-plus")
+    )
+    preset = Preset(name="代码专家", system_prompt="你是资深软件工程师。", is_builtin=True)
+
+    def unexpected_model_call(*_args, **_kwargs):
+        raise AssertionError("明确的模型身份问题不应调用远端模型")
+
+    monkeypatch.setattr(app.chat_engine, "stream_chat", unexpected_model_call)
+
+    await app.run_chat_turn(session, "你现在是什么模型？", preset)
+
+    messages = await backend.list_messages(session.id)
+    assert [message.role for message in messages] == ["human", "ai"]
+    assert messages[1].content == (
+        "我是 qwen3.7-plus。这段对话里，我是你的软件工程搭档。"
+    )
+    assert "本轮 token：提示词 0 / 生成 0" in app.console.export_text()
+
+
+async def test_help_menu_from_loaded_history_returns_directly_to_main_menu(
+    app: TUIApplication,
+    backend: SQLiteBackend,
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["l", "1", "/help", "/menu"])
+
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            del multiline
+            return next(self.answers)
+
+    user = await backend.create_user(User(username="history-help-menu"))
+    app.sync_current_user(user)
+    app.running = True
+    await backend.create_session(
+        Session(user_id=user.id, title="历史会话", model_name="mock-chat")
+    )
+    app.prompt = QueuePrompt()
+
+    navigation = await app._flow_history_sessions()
+
+    assert navigation == "main_menu"
+    output = app.console.export_text()
+    assert output.count("🕘 历史会话（当前用户：history-help-menu）") == 1
+    assert "🛠️ 可用命令" in output
+
+
+async def test_history_page_rejects_bare_session_number(
+    app: TUIApplication,
+    backend: SQLiteBackend,
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["2", "b"])
+
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            del multiline
+            return next(self.answers)
+
+    user = await backend.create_user(User(username="history-bare-number"))
+    app.sync_current_user(user)
+    app.running = True
+    for index in range(2):
+        await backend.create_session(
+            Session(user_id=user.id, title=f"会话 {index + 1}", model_name="mock-chat")
+        )
+    app.prompt = QueuePrompt()
+
+    navigation = await app._flow_history_sessions()
+
+    assert navigation is None
+    assert app._current_session is None
+    output = app.console.export_text()
+    assert "❌ 错误：请先输入 l，再选择要加载的会话序号。" in output
+    assert "💬 Chat:" not in output
+
+
 async def test_new_chat_flash_precedes_header_once_and_existing_chat_has_none(
     app: TUIApplication, backend: SQLiteBackend
 ) -> None:
@@ -532,6 +617,17 @@ def test_startup_status_cycles_one_two_three_dots() -> None:
         "  ⚙️ 正在检查用户状态..",
         "  ⚙️ 正在检查用户状态...",
         "  ⚙️ 正在检查用户状态.",
+    ]
+
+
+def test_model_connection_status_cycles_one_two_three_dots() -> None:
+    from src.ui.tui.app import _model_connection_status_text
+
+    assert [_model_connection_status_text(dots) for dots in (1, 2, 3, 1)] == [
+        "   测试模型连接中.",
+        "   测试模型连接中..",
+        "   测试模型连接中...",
+        "   测试模型连接中.",
     ]
 
 
@@ -1444,6 +1540,54 @@ async def test_model_connection_failure_is_red_error_not_green_success(
     assert [level.value for level in rendered_levels] == ["error"]
 
 
+async def test_model_connection_progress_animates_while_probe_is_pending(
+    app: TUIApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    frames: list[str] = []
+    probe_can_finish = asyncio.Event()
+    sleep_count = 0
+
+    class RecordingLive:
+        def __init__(self, initial, **_kwargs) -> None:
+            frames.append(str(initial))
+
+        def start(self) -> None:
+            pass
+
+        def update(self, value, *, refresh: bool = False) -> None:
+            assert refresh is True
+            frames.append(str(value))
+
+        def stop(self) -> None:
+            pass
+
+    async def pending_connection(_model_id: str, probe=None) -> bool:
+        del probe
+        await probe_can_finish.wait()
+        return True
+
+    real_sleep = asyncio.sleep
+
+    async def fast_sleep(_seconds: float) -> None:
+        nonlocal sleep_count
+        sleep_count += 1
+        if sleep_count == 3:
+            probe_can_finish.set()
+        await real_sleep(0)
+
+    monkeypatch.setattr("src.ui.tui.app.Live", RecordingLive)
+    monkeypatch.setattr(app.model_manager, "test_connection", pending_connection)
+    monkeypatch.setattr("src.ui.tui.app.asyncio.sleep", fast_sleep)
+
+    assert await app._test_model_connection_with_progress("builtin:mock-chat") is True
+    assert frames[:4] == [
+        "   测试模型连接中...",
+        "   测试模型连接中.",
+        "   测试模型连接中..",
+        "   测试模型连接中...",
+    ]
+
+
 async def test_connection_probe_uses_valid_minimal_human_message(
     app: TUIApplication,
 ) -> None:
@@ -1504,11 +1648,9 @@ async def test_new_model_form_uses_global_api_key_without_env_name_prompt(
             self.answers = iter(
                 [
                     "a",
-                    "deepseek-v4-pro",
-                    "deepseek-v4-pro",
                     "https://api.deepseek.com/v1",
                     "fake-key",
-                    "",
+                    "2",
                     "b",
                 ]
             )
@@ -1525,11 +1667,15 @@ async def test_new_model_form_uses_global_api_key_without_env_name_prompt(
         saved.append(fields)
         return None
 
+    async def discover(_api_base_url: str, _secret: str) -> list[str]:
+        return ["deepseek-v4-flash", "deepseek-v4-pro"]
+
     user = await backend.create_user(User(username="global-api-key-user"))
     app.sync_current_user(user)
     prompt = QueuePrompt()
     app.prompt = prompt
     monkeypatch.setattr(app.model_manager, "save_model_with_secret", record_save)
+    monkeypatch.setattr(app.model_manager, "discover_model_ids", discover)
 
     await app._flow_model_config()
 
@@ -1537,4 +1683,150 @@ async def test_new_model_form_uses_global_api_key_without_env_name_prompt(
     assert saved[0]["api_key_env_name"] == "API_KEY"
     assert saved[0]["api_base_url"] == "https://api.deepseek.com/v1"
     assert saved[0]["model_name"] == "deepseek-v4-pro"
+    assert saved[0]["display_name"] == "deepseek-v4-pro"
     assert all("环境变量名" not in message for message in prompt.messages)
+    assert all(
+        "模型名称" not in message and "模型 ID：" not in message for message in prompt.messages
+    )
+
+
+async def test_new_model_form_auto_selects_single_discovered_model(
+    app: TUIApplication, backend: SQLiteBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["a", "https://provider.example/v1", "fake-key", "b"])
+            self.messages: list[str] = []
+
+        async def ask(self, message: str, *, multiline: bool = False) -> str:
+            del multiline
+            self.messages.append(message)
+            return next(self.answers)
+
+    async def discover(_api_base_url: str, _secret: str) -> list[str]:
+        return ["only-model"]
+
+    saved: list[dict] = []
+
+    async def record_save(**fields):
+        saved.append(fields)
+
+    user = await backend.create_user(User(username="single-discovered-model-user"))
+    app.sync_current_user(user)
+    prompt = QueuePrompt()
+    app.prompt = prompt
+    monkeypatch.setattr(app.model_manager, "discover_model_ids", discover)
+    monkeypatch.setattr(app.model_manager, "save_model_with_secret", record_save)
+
+    await app._flow_model_config()
+
+    assert saved[0]["model_name"] == "only-model"
+    assert all("请选择模型序号" not in message for message in prompt.messages)
+    assert "已自动选择：only-model" in app.console.export_text()
+
+
+async def test_new_model_form_falls_back_to_manual_id_when_discovery_fails(
+    app: TUIApplication, backend: SQLiteBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(
+                ["a", "https://legacy.example/v1", "fake-key", "legacy-chat", "b"]
+            )
+            self.messages: list[str] = []
+
+        async def ask(self, message: str, *, multiline: bool = False) -> str:
+            del multiline
+            self.messages.append(message)
+            return next(self.answers)
+
+    async def failed_discovery(_api_base_url: str, _secret: str) -> list[str]:
+        raise ValueError("自动获取模型失败，请手动填写模型 ID")
+
+    saved: list[dict] = []
+
+    async def record_save(**fields):
+        saved.append(fields)
+
+    user = await backend.create_user(User(username="manual-model-fallback-user"))
+    app.sync_current_user(user)
+    prompt = QueuePrompt()
+    app.prompt = prompt
+    monkeypatch.setattr(app.model_manager, "discover_model_ids", failed_discovery)
+    monkeypatch.setattr(app.model_manager, "save_model_with_secret", record_save)
+
+    await app._flow_model_config()
+
+    assert saved[0]["model_name"] == "legacy-chat"
+    assert "  ▸ 手动填写模型 ID：" in prompt.messages
+    assert "自动获取模型失败，请手动填写模型 ID" in app.console.export_text()
+
+
+async def test_discovered_model_selection_is_paginated(
+    app: TUIApplication, backend: SQLiteBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(
+                ["a", "https://many.example/v1", "fake-key", "n", "13", "b"]
+            )
+
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            del multiline
+            return next(self.answers)
+
+    async def discover(_api_base_url: str, _secret: str) -> list[str]:
+        return [f"model-{index:02d}" for index in range(1, 26)]
+
+    saved: list[dict] = []
+
+    async def record_save(**fields):
+        saved.append(fields)
+
+    user = await backend.create_user(User(username="paginated-model-user"))
+    app.sync_current_user(user)
+    app.prompt = QueuePrompt()
+    monkeypatch.setattr(app.model_manager, "discover_model_ids", discover)
+    monkeypatch.setattr(app.model_manager, "save_model_with_secret", record_save)
+
+    await app._flow_model_config()
+
+    output = app.console.export_text()
+    assert saved[0]["model_name"] == "model-13"
+    assert "可用模型：25 个  |  第 1/3 页" in output
+    assert "可用模型：25 个  |  第 2/3 页" in output
+    assert "model-25" not in output
+    assert "[n] 下一页" in output
+    assert "[p] 上一页" in output
+    assert "[f] 筛选" in output
+    assert "[b] 取消" in output
+
+
+async def test_discovered_model_selection_can_filter_by_id(
+    app: TUIApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class QueuePrompt:
+        def __init__(self) -> None:
+            self.answers = iter(["f", "deepseek", "2"])
+
+        async def ask(self, _message: str, *, multiline: bool = False) -> str:
+            del multiline
+            return next(self.answers)
+
+    async def discover(_api_base_url: str, _secret: str) -> list[str]:
+        return [
+            *[f"qwen-{index}" for index in range(20)],
+            "deepseek-v4-flash",
+            "deepseek-v4-pro",
+        ]
+
+    app.prompt = QueuePrompt()
+    monkeypatch.setattr(app.model_manager, "discover_model_ids", discover)
+
+    selected = await app._select_model_id("https://many.example/v1", "fake-key")
+
+    output = app.console.export_text()
+    assert selected == "deepseek-v4-pro"
+    assert "当前筛选：deepseek" in output
+    assert "可用模型：2 个  |  第 1/1 页" in output
+    assert "[c] 清除筛选" in output

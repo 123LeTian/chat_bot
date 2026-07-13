@@ -173,6 +173,17 @@ $env:RUN_MYSQL_TESTS='true'
 uv run pytest tests/test_storage.py -q
 ```
 
+Run the isolated three-environment acceptance utility from the project root as
+a module:
+
+```powershell
+uv run python -m scripts.verify_multi_environment
+```
+
+It uses the reserved `requirement_change_round02_` marker, validates two-turn
+mock chat flows in dev/test/prod, checks real MySQL writes and rollback, and
+removes only the users created by its own run.
+
 ## Export
 
 Markdown exports are created by `SessionManager.export_session_markdown()` under:
