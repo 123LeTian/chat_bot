@@ -28,7 +28,7 @@
 3. [架构设计](docs/architecture.md)与源码中的分层实现。
 4. `project_records/` 中的阶段记录、质量输出、审查报告和 Git 历史证据。
 
-> 提交包保留完整 `.git/` 目录，便于查看 commit、tag 和阶段演进；真实环境文件、运行数据、日志和虚拟环境不属于提交内容。
+> Git 历史通过 Gitee 仓库提交和验收；ZIP 只提供可运行工程，不包含 `.git/` 和重复的 Git 历史快照。真实环境文件、运行数据、日志和虚拟环境也不属于提交内容。
 
 ## 项目特点
 
@@ -623,7 +623,7 @@ git diff step04-core-managers..step05-chat-engine
 
 ## 提交与打包检查
 
-由于提交要求包含 Git 历史，压缩包必须保留完整 `.git/`。压缩后应确认包内至少存在 `.git/HEAD`、`.git/objects/` 和 `.git/refs/`，否则老师无法查看 commit 和 tag。
+最终交付分为 Gitee 仓库地址和工程 ZIP 两部分。commit、tag 和阶段演进以 Gitee 仓库为准；ZIP 用于离线安装与运行，明确不包含 `.git/` 和 `project_records/git_history/`。
 
 提交前执行：
 
@@ -637,9 +637,17 @@ uv sync --frozen
 uv run python scripts/quality_gate.py
 ```
 
-最终压缩包应保留源码、测试、配置模板、文档、`project_records/` 和 `.git/`，但必须排除本机运行内容：
+从已经提交的 `HEAD` 生成 ZIP，避免混入未跟踪文件或旧版本内容：
+
+```bash
+git archive --format=zip --prefix=project1_teacher_submission/ -o ../project01.zip HEAD -- . ':(exclude)project_records/git_history'
+```
+
+最终压缩包应保留源码、测试、配置模板、文档以及除 `git_history/` 外的过程资料，并排除：
 
 ```text
+.git/
+project_records/git_history/
 .env.dev
 .env.test
 .env.prod
@@ -652,12 +660,12 @@ logs/
 .agents/
 ```
 
-其中 `.env.example`、`.env.dev.example`、`.env.test.example`、`.env.prod.example` 是不含真实密钥的配置模板，必须保留。`.gitignore` 只能阻止文件进入 Git，不能阻止普通压缩工具把这些文件打入压缩包，因此提交前需要检查压缩包内容。
+其中 `.env.example`、`.env.dev.example`、`.env.test.example`、`.env.prod.example` 是不含真实密钥的配置模板，必须保留。推荐使用上面的 `git archive` 命令，它只打包已提交文件，并按规则排除 Git 历史快照。
 
 建议最终确认：
 
 - Git 工作区干净，最终修改已形成 commit 和 tag。
-- 压缩包中包含 `.git/`，并能正常执行 `git log` 和 `git tag`。
+- Gitee 地址能查看完整 commit 和 tag；压缩包中不存在 `.git/` 和 `project_records/git_history/`。
 - 压缩包中不存在真实 API Key、数据库密码、个人对话、数据库和日志。
 - 在一个新目录解压后，能够执行 `uv sync --frozen` 和统一质量门禁。
 - README 中记录的测试数量与最终执行结果一致。
