@@ -3,6 +3,7 @@ from __future__ import annotations
 import inspect
 import os
 from collections.abc import AsyncIterator
+from uuid import uuid4
 
 import pytest
 
@@ -247,7 +248,7 @@ def test_mysql_backend_import_construct_and_contract_complete() -> None:
     os.getenv("RUN_MYSQL_TESTS") != "true",
     reason="真实 MySQL 集成测试默认跳过",
 )
-async def test_mysql_backend_initialize_when_explicitly_enabled() -> None:
+async def test_mysql_backend_contract_when_explicitly_enabled() -> None:
     backend = MySQLBackend(
         {
             "storage": {
@@ -262,4 +263,47 @@ async def test_mysql_backend_initialize_when_explicitly_enabled() -> None:
         }
     )
     await backend.initialize()
-    await backend.close()
+    username = f"mysql-{uuid4().hex}"
+    try:
+        user = await backend.create_user(User(username=username))
+        preset = await backend.create_preset(
+            Preset(
+                user_id=user.id,
+                name="MySQL integration preset",
+                description="isolated integration test",
+                system_prompt="You are running in an isolated MySQL test.",
+            )
+        )
+        session = await backend.create_session(
+            Session(
+                user_id=user.id,
+                title="MySQL integration session",
+                model_name="mock-chat",
+                preset_id=preset.id,
+            )
+        )
+        message = await backend.add_message(
+            Message(session_id=session.id, role="human", content="mysql integration keyword")
+        )
+
+        assert await backend.get_user_by_username(username) == user
+        assert [item.id for item in await backend.list_sessions(user.id)] == [session.id]
+        assert [item.id for item in await backend.list_messages(session.id)] == [message.id]
+        assert [item.id for item in await backend.search_messages(user.id, "keyword")] == [
+            message.id
+        ]
+
+        stats = await backend.update_session_tokens(session.id, 4, 6)
+        assert stats.total_prompt_tokens == 4
+        assert stats.total_completion_tokens == 6
+        config = await backend.set_user_config(
+            UserConfig(user_id=user.id, key="integration", value="mysql")
+        )
+        assert await backend.get_user_config(user.id, config.key) == config
+
+        await backend.delete_user(user.id)
+        assert await backend.get_user_by_id(user.id) is None
+        assert await backend.get_session(session.id) is None
+        assert await backend.list_messages(session.id) == []
+    finally:
+        await backend.close()

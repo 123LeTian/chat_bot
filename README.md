@@ -19,7 +19,7 @@
 | 自动化验收 | `219 passed, 1 skipped` |
 | 静态检查 | Ruff 通过 |
 | 启动检查 | Smoke check 通过 |
-| Git 过程记录 | 当前仓库包含 75 个提交、28 个标签及阶段记录 |
+| Git 过程记录 | 保留完整提交、阶段标签和教学过程记录，数量以 Git 实时结果为准 |
 
 老师可以优先阅读以下内容：
 
@@ -159,6 +159,7 @@ SQLite / MySQL / JSON files
 
 ```text
 project1/
+├── .github/workflows/quality.yml    # GitHub 镜像持续集成
 ├── config/                         # 内置预设与日志配置
 ├── data/                           # 运行数据，Git 忽略
 ├── docs/                           # 需求、架构、计划和追踪文档
@@ -172,6 +173,8 @@ project1/
 │   └── session_logs/               # 各阶段实施过程、决策、问题与复验记录
 ├── scripts/
 │   ├── init_db.py                  # 初始化当前环境的存储后端
+│   ├── mysql_quality_gate.py        # Docker MySQL 隔离集成测试
+│   ├── quality_gate.py              # 跨平台统一质量门禁
 │   └── verify_multi_environment.py # dev/test/prod 隔离验收工具
 ├── src/
 │   ├── core/                       # 核心业务层
@@ -190,8 +193,9 @@ project1/
 ├── config.dev.yaml                 # 开发环境覆盖配置
 ├── config.test.yaml                # 测试环境覆盖配置
 ├── config.prod.yaml                # 生产环境覆盖配置
+├── compose.mysql.yml               # 一次性 MySQL 8.4 测试环境
 ├── pyproject.toml                  # 项目与工具配置
-├── requirements.txt                # pip 兼容依赖清单
+├── requirements.txt                # 从 uv.lock 导出的 pip 运行依赖
 └── uv.lock                         # uv 锁定依赖
 ```
 
@@ -215,23 +219,26 @@ uv --version
 在项目根目录执行：
 
 ```bash
-uv sync
+uv sync --frozen
 ```
 
-当前提交的 `uv.lock` 使用清华大学 PyPI 镜像
-`https://pypi.tuna.tsinghua.edu.cn/simple`，适合国内网络环境，锁定的依赖版本与包哈希不因镜像切换而改变。
-
-如果所在网络更适合访问官方 PyPI，可以在重新生成锁文件时指定官方源：
+当前 `uv.lock` 使用官方 PyPI。国内网络需要镜像时只覆盖本次安装索引，不重新生成锁文件：
 
 ```powershell
-$env:UV_DEFAULT_INDEX = 'https://pypi.org/simple'
-uv lock
-uv sync
+$env:UV_INDEX_URL = 'https://pypi.tuna.tsinghua.edu.cn/simple'
+uv sync --frozen
 ```
 
-切换依赖源会更新 `uv.lock` 中的下载地址。团队协作时应统一使用同一个依赖源，避免产生大量只有 URL 不同的锁文件差异。
+镜像不可用时将 `UV_INDEX_URL` 改回 `https://pypi.org/simple`。`--frozen` 会阻止安装过程修改锁文件，避免产生只有索引地址不同的无意义差异。
 
-也可以使用传统 pip：
+`pyproject.toml` 和 `uv.lock` 是依赖的唯一维护入口。`requirements.txt` 仅用于不支持 uv
+的环境，并由锁文件生成，不手工维护：
+
+```bash
+uv export --frozen --no-dev --no-hashes --no-header --no-annotate --output-file requirements.txt
+```
+
+传统 pip 只安装应用运行依赖，不包含测试和质量工具：
 
 ```bash
 python -m venv .venv
@@ -428,16 +435,14 @@ MYSQL_DATABASE=langchain_chat
 
 ```powershell
 # 1. 在项目根目录安装锁定依赖
-uv sync
+uv sync --frozen
 
 # 2. 创建开发环境文件
 $env:APP_ENV = 'dev'
 Copy-Item .env.dev.example .env.dev
 
 # 3. 检查项目结构并运行自动化验收
-uv run python -m src.main --smoke
-uv run ruff check .
-uv run pytest -q
+uv run python scripts/quality_gate.py
 
 # 4. 初始化默认 SQLite 并启动 TUI
 uv run python scripts/init_db.py
@@ -465,6 +470,9 @@ uv run python -m src.main
 | `python -m src.main --smoke` | 通过 | 必要目录和配置文件完整，入口可无阻塞启动 |
 | `ruff check .` | 通过 | 代码满足当前项目的静态检查规则 |
 | `pytest -q` | `219 passed, 1 skipped` | 核心业务、存储、配置、TUI 逻辑和扩展协议回归通过 |
+| Mypy | 通过 | 数据模型、扩展协议、存储契约、日志和质量脚本通过渐进式严格类型检查 |
+| 分支覆盖率 | `67.76%` | 全部 `src/` 参与统计，最低门槛为 `65%` |
+| pip-audit | 通过 | 当前锁定环境未发现已知依赖漏洞 |
 | 跳过项 | 1 项 MySQL 实库测试 | 默认环境不应连接外部数据库，需显式提供隔离 MySQL 后启用 |
 
 自动化测试覆盖以下风险较高的行为：
@@ -492,17 +500,30 @@ uv run pytest -q
 完整的提交前检查：
 
 ```bash
-uv run python -m src.main --smoke
-uv run ruff check .
-uv run pytest -q
+uv run python scripts/quality_gate.py
 ```
 
-真实 MySQL 集成测试默认跳过，只有在准备好隔离测试数据库后才应显式启用：
+该命令依次执行 Smoke、Ruff、渐进式 Mypy、带覆盖率门槛的 pytest 和 pip-audit，任一项失败都会返回非零状态。
 
-```powershell
-$env:RUN_MYSQL_TESTS = 'true'
-uv run pytest tests/test_storage.py -q
+安装 Docker Desktop 或 Docker Engine 后，可以一条命令启动一次性 MySQL 8.4、执行真实存储契约 CRUD 测试并清理容器和卷：
+
+```bash
+uv run python scripts/mysql_quality_gate.py
 ```
+
+`compose.mysql.yml` 中只包含隔离测试凭据，不能用于生产部署。
+
+### 持续集成
+
+GitHub 镜像通过 `.github/workflows/quality.yml` 自动执行统一质量门禁和 MySQL 8.4 集成测试。
+Gitee 社区仓库本身没有提交 YAML 后自动启用的通用流水线机制；Gitee 企业版或高校版需要在“流水线”界面创建阶段和任务，构建命令填写：
+
+```bash
+uv sync --frozen
+uv run python scripts/quality_gate.py
+```
+
+如流水线执行器提供 Docker 服务，再增加 `uv run python scripts/mysql_quality_gate.py`。这样本地、GitHub 和 Gitee 使用同一仓库脚本，不维护三套检查逻辑。
 
 三环境验收工具会实际检查 dev/test/prod 的配置和数据源隔离，其中 prod 需要隔离的 MySQL：
 
@@ -512,12 +533,13 @@ uv run python -m scripts.verify_multi_environment
 
 该脚本仅清理本次验收创建的专用标识数据。不要将它直接指向包含真实业务数据的生产库。
 
-截至 2026-07-14，当前自动化测试基线为 `219 passed, 1 skipped`，Ruff 与启动冒烟检查均通过。相关历史结果保存在 `project_records/` 中，便于审计。
+截至 2026-07-14，当前默认测试基线为 `219 passed, 1 skipped`，全仓分支覆盖率为 `67.76%`；Smoke、Ruff、渐进式 Mypy 和 pip-audit 均通过。相关历史结果保存在 `project_records/` 中，便于审计。
 
 ## 安全说明
 
 - 项目默认启用 Mock 模式，关闭 Mock 前应确认调用地址、密钥、模型权限和费用。
 - API Key 与数据库密码只允许放在未提交的环境文件或进程环境变量中。
+- 当前跟踪文件和 Git 对象历史扫描未发现真实 API Key 或数据库密码；外部测试凭据必须使用隔离账号并在测试后失效。
 - 删除用户、会话和预设均有确认流程；删除后无法从应用内恢复。
 - MySQL 应使用最小权限专用账号，不建议使用 `root`。
 - 日志和会话导出可能包含用户输入，分享或归档前应检查隐私信息。
@@ -559,7 +581,7 @@ prod 强制使用 MySQL。确认 `.env.prod` 中的 `MYSQL_HOST`、`MYSQL_PORT`�
 
 ## Git 历史与过程追踪
 
-本项目不是一次性生成的最终代码，而是按照“规划、脚手架、数据模型、存储、业务层、对话引擎、TUI、扩展接口、验收整改”的顺序逐步实现。当前 Git 仓库包含 75 个提交和 28 个标签，主要阶段标签包括：
+本项目按照“规划、脚手架、数据模型、存储、业务层、对话引擎、TUI、扩展接口、验收整改”的顺序逐步实现。为避免文档中的数字随提交继续增长而失效，实际提交数和标签数以 `git log`、`git tag` 的实时结果为准。主要阶段标签包括：
 
 ```text
 step00-planning
@@ -611,9 +633,8 @@ git status --ignored
 git diff --check
 git log --oneline --decorate --graph --all
 git tag
-uv run python -m src.main --smoke
-uv run ruff check .
-uv run pytest -q
+uv sync --frozen
+uv run python scripts/quality_gate.py
 ```
 
 最终压缩包应保留源码、测试、配置模板、文档、`project_records/` 和 `.git/`，但必须排除本机运行内容：
@@ -638,5 +659,5 @@ logs/
 - Git 工作区干净，最终修改已形成 commit 和 tag。
 - 压缩包中包含 `.git/`，并能正常执行 `git log` 和 `git tag`。
 - 压缩包中不存在真实 API Key、数据库密码、个人对话、数据库和日志。
-- 在一个新目录解压后，能够执行 `uv sync`、Smoke、Ruff 和 pytest。
+- 在一个新目录解压后，能够执行 `uv sync --frozen` 和统一质量门禁。
 - README 中记录的测试数量与最终执行结果一致。
