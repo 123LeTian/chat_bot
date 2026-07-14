@@ -2,7 +2,8 @@
 
 ## 环境说明
 
-首次直接执行 `uv run ...` 时，默认镜像 `https://pypi.tuna.tsinghua.edu.cn/simple/` 出现 TLS handshake EOF，命令未进入代码质量检查阶段。随后仅对当前命令临时设置：
+首次直接执行 `uv run ...` 时，默认镜像 `https://pypi.tuna.tsinghua.edu.cn/simple/`
+出现 TLS handshake EOF，命令未进入代码质量检查阶段。随后仅对当前命令临时设置：
 
 ```powershell
 $env:UV_DEFAULT_INDEX='https://pypi.org/simple'

@@ -49,4 +49,6 @@ step02-models-storage-contract
 
 ## 记录说明
 
-本文件在 `step02-models-storage-contract` tag 创建后生成，因此可以记录真实 Step 2 主提交 hash、tag 和 git log 输出。为保持工作区干净，本文件将通过一个仅包含 Git history 记录的补充文档提交纳入版本控制。
+本文件在 `step02-models-storage-contract` tag 创建后生成，因此可以记录真实 Step
+2 主提交 hash、tag 和 git log 输出。为保持工作区干净，本文件将通过一个仅包含 Git
+history 记录的补充文档提交纳入版本控制。

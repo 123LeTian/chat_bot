@@ -2,7 +2,8 @@
 
 ## 阶段说明
 
-Step 4 实现用户管理、预设管理和会话管理，不进入 Step 5，不实现 ChatEngine，不调用真实 API。
+Step 4 实现用户管理、预设管理和会话管理，不进入 Step
+5，不实现 ChatEngine，不调用真实 API。
 
 ## 主提交
 
@@ -77,7 +78,8 @@ step04-core-managers
 - 已实现 `src/core/user_manager.py`。
 - 已实现 `src/core/preset_manager.py`。
 - 已实现 `src/core/session_manager.py`。
-- 已补充 `tests/test_user_manager.py`、`tests/test_preset_manager.py`、`tests/test_session_manager.py`。
+- 已补充
+  `tests/test_user_manager.py`、`tests/test_preset_manager.py`、`tests/test_session_manager.py`。
 - 已更新需求追踪矩阵。
 - 已保存 Prompt、Session log 和质量输出记录。
 - 未实现 ChatEngine。
@@ -87,4 +89,5 @@ step04-core-managers
 
 ## Git history 补充提交原因
 
-`step04_git_history.md` 需要记录 Step 4 主提交 hash 和 tag，因此只能在主提交和 `step04-core-managers` tag 创建后生成。本文件将作为纯记录补充提交提交。
+`step04_git_history.md` 需要记录 Step 4 主提交 hash 和 tag，因此只能在主提交和
+`step04-core-managers` tag 创建后生成。本文件将作为纯记录补充提交提交。

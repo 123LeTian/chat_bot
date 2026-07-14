@@ -1,7 +1,6 @@
 # 第一轮验收会话日志
 
-日期：2026-07-12（Asia/Shanghai）。未记录各命令的精确时间，以下按实际执行
-顺序记录。
+日期：2026-07-12（Asia/Shanghai）。未记录各命令的精确时间，以下按实际执行顺序记录。
 
 ## 步骤 1：建立基线
 
@@ -12,8 +11,8 @@
 - 验收前已有用户改动：`src/core/model_manager.py`、
   `tests/test_model_manager.py`、`uv.lock`。
 - 上述文件被标记为“基线改动”，本轮未编辑、格式化、暂存、还原或提交。
-- 已忽略路径包括 `.env`、缓存、`.venv`、`data/` 和 `logs/`。所检查的敏感及
-  运行时路径中仅 `.env.example` 被跟踪；未检查任何密钥文件内容。
+- 已忽略路径包括 `.env`、缓存、`.venv`、`data/` 和 `logs/`。所检查的敏感及运行时路径中仅
+  `.env.example` 被跟踪；未检查任何密钥文件内容。
 
 ## 步骤 2：需求与静态审查
 
@@ -22,17 +21,15 @@
   `pyproject.toml`、源代码模块及相关测试。
 - 独立于需求矩阵中的状态声明，逐项核验 A-H 的真实实现位置。
 - 确认 `SessionChatMessageHistory` 继承 LangChain 的
-  `BaseChatMessageHistory`，并将持久化消息转换为 LangChain 消息对象
-  （`src/core/chat_engine.py:73-96`）。
-- 核验模型 `astream` 流式调用、重试、会话模型持久化、用户所有权校验、确认
-  机制、搜索、导出、Token 累计、预设隔离和预留协议。
-- 核验 `StorageBackend`、`StorageFactory` 以及 SQLite、MySQL、File 三种具体
-  实现。SQLite 和 File 具备本地行为证据；MySQL 本轮只有构造和契约证据。
-- 发现 A3 缺口：异步核心流程调用 `StructuredLogger.log_event()`，后者通过
-  `_write()` 执行同步文件 IO（`src/core/logging_manager.py:38-67`）。
+  `BaseChatMessageHistory`，并将持久化消息转换为 LangChain 消息对象（`src/core/chat_engine.py:73-96`）。
+- 核验模型 `astream`
+  流式调用、重试、会话模型持久化、用户所有权校验、确认机制、搜索、导出、Token 累计、预设隔离和预留协议。
+- 核验 `StorageBackend`、`StorageFactory`
+  以及 SQLite、MySQL、File 三种具体实现。SQLite 和 File 具备本地行为证据；MySQL 本轮只有构造和契约证据。
+- 发现 A3 缺口：异步核心流程调用 `StructuredLogger.log_event()`，后者通过 `_write()`
+  执行同步文件 IO（`src/core/logging_manager.py:38-67`）。
 - 发现文档夸大：需求追踪矩阵将 A3 标为已测试，但未披露日志 IO 仍为同步。
-- H2 按 mock/stub 并行对比边界验收，检查了结果结构、`asyncio.gather`、单模型
-  失败隔离和测试；未将其描述为真实多模型 API 实现。
+- H2 按 mock/stub 并行对比边界验收，检查了结果结构、`asyncio.gather`、单模型失败隔离和测试；未将其描述为真实多模型 API 实现。
 
 ## 步骤 3：自动化验证
 
@@ -48,12 +45,10 @@
 
 - A1-A2、A4-A5：有实现及 mock/fake 测试；未执行真实提供商连接。
 - A3：因结构化日志同步写文件而判定为部分通过。
-- B1-B4、C1-C7、D1-D4、E1-E2、F1-F2、G1-G3：接受现有实现和本地自动化
-  证据，但保留报告所述缺口。
+- B1-B4、C1-C7、D1-D4、E1-E2、F1-F2、G1-G3：接受现有实现和本地自动化证据，但保留报告所述缺口。
 - H1/H3/H4/H5：只按本轮要求验收接口预留。
 - H2：验收已测试的 mock/stub 并发和失败隔离，不视为真实 API 实现。
-- 真实 MySQL 和真实 LLM 验证作为 32 项功能统计之外的环境阻塞单独记录，未
-  伪造成功结论。
+- 真实 MySQL 和真实 LLM 验证作为 32 项功能统计之外的环境阻塞单独记录，未伪造成功结论。
 
 ## 步骤 5：记录与 Git 操作
 

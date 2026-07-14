@@ -2,24 +2,28 @@
 
 ## 任务背景
 
-Debug Round 06 后的人工测试发现 8 类问题，涉及聊天等待反馈、模型切换异常恢复、模型连接测试误判、会话预设实际生效与显示、全局一次性反馈位置、批量导出输入兼容性、页面用户上下文，以及长会话列表的阅读顺序。
+Debug Round
+06 后的人工测试发现 8 类问题，涉及聊天等待反馈、模型切换异常恢复、模型连接测试误判、会话预设实际生效与显示、全局一次性反馈位置、批量导出输入兼容性、页面用户上下文，以及长会话列表的阅读顺序。
 
 请在当前仓库中逐项定位根因并修复真实运行代码，提高 TUI 的可理解性、可恢复性和一致性。本轮不能只写方案、Prompt、README、注释或只调整测试；最终以真实调用链、回归测试和人工可复现结果为准。禁止删除、放宽或跳过断言来制造通过。
 
 原始问题来源：`C:/Users/liuzihao/Desktop/debug06之后的问题.txt`。
 
-参考 Prompt：`project_records/prompts/step08_future_interfaces_prompt.md`。只参考其安全约束、执行纪律、记录与验收结构；不要重做 Step 08，不要实现新的未来接口，也不要进入新的产品阶段。
+参考 Prompt：`project_records/prompts/step08_future_interfaces_prompt.md`。只参考其安全约束、执行纪律、记录与验收结构；不要重做 Step
+08，不要实现新的未来接口，也不要进入新的产品阶段。
 
 ## 开始前必须完成
 
 1. 确认当前目录是项目根目录，不要重新 `git init`。
 2. 先执行并记录：`git status --short`、`git branch --show-current`、`git log -8 --oneline --decorate`、`git tag --list "debug*"`。
-3. 当前已知基线：分支为 `master`，本 Prompt 编写时 HEAD 为 `4b09bba fix: use global API key for new models`。
+3. 当前已知基线：分支为 `master`，本 Prompt 编写时 HEAD 为
+   `4b09bba fix: use global API key for new models`。
 4. 当前已知工作区存在用户未提交修改：
    - `src/core/model_manager.py`
    - `tests/test_model_manager.py`
    - `uv.lock`
-5. 上述修改必须先阅读 diff、判断与本轮关系并原样保护。不得覆盖、回退或擅自丢弃；不得把用户修改误称为本轮成果。若与本轮模型配置修复重叠，应在保留用户意图的前提下协同修改并在总结中单独说明。除非本轮确实改变依赖，否则不得修改、暂存或提交 `uv.lock`。
+5. 上述修改必须先阅读 diff、判断与本轮关系并原样保护。不得覆盖、回退或擅自丢弃；不得把用户修改误称为本轮成果。若与本轮模型配置修复重叠，应在保留用户意图的前提下协同修改并在总结中单独说明。除非本轮确实改变依赖，否则不得修改、暂存或提交
+   `uv.lock`。
 6. 完整阅读原始问题文件及下列文件的实际实现和直接调用链，再开始修改：
    - `src/ui/tui/app.py`
    - `src/ui/tui/screens.py`
@@ -32,18 +36,25 @@ Debug Round 06 后的人工测试发现 8 类问题，涉及聊天等待反馈�
    - `src/core/config_manager.py`
    - `config/presets.yaml`
    - `src/main.py`
-   - 所有 `tests/test_tui*.py`、`tests/test_chat_engine.py`、`tests/test_model_manager.py`、`tests/test_preset_manager.py`、`tests/test_session_manager.py` 和集成测试
-7. 全文搜索并列出实际命中位置：`render_ai_thinking`、`select_model`、`switch_chat_model`、`test_connection`、`system_prompt`、`render_flash`、`build_success_panel`、`build_error_panel`、`render_export_menu`、`render_search`、批量序号解析函数，以及直接 `console.print` 成功/错误消息的路径。不能只修改第一个命中点。
+   - 所有
+     `tests/test_tui*.py`、`tests/test_chat_engine.py`、`tests/test_model_manager.py`、`tests/test_preset_manager.py`、`tests/test_session_manager.py`
+     和集成测试
+7. 全文搜索并列出实际命中位置：`render_ai_thinking`、`select_model`、`switch_chat_model`、`test_connection`、`system_prompt`、`render_flash`、`build_success_panel`、`build_error_panel`、`render_export_menu`、`render_search`、批量序号解析函数，以及直接
+   `console.print` 成功/错误消息的路径。不能只修改第一个命中点。
 8. 建立 A-H 逐项检查表。每项必须有实际实现证据、至少一个旧实现会失败而新实现通过的回归测试，以及对应人工验收步骤。
 
 ## 安全与范围约束
 
-1. 不要读取、打印或记录现有 `.env` 的完整内容，不得把任何真实 API Key 写入终端记录、日志、测试快照、文档、`project_records` 或 Git。
-2. 自动化测试只能使用临时目录、fake/mock 客户端和假密钥，不得访问真实网络或真实模型 API，不得修改项目真实 `.env`。
+1. 不要读取、打印或记录现有 `.env` 的完整内容，不得把任何真实 API
+   Key 写入终端记录、日志、测试快照、文档、`project_records` 或 Git。
+2. 自动化测试只能使用临时目录、fake/mock 客户端和假密钥，不得访问真实网络或真实模型 API，不得修改项目真实
+   `.env`。
 3. 默认 pytest 必须无 Key 可运行；内置 `mock-chat` 必须保持完全本地、无网络调用。
 4. 不提交 `.env`、`data/`、`logs/`、数据库、导出文件、缓存或其他运行时产物。
-5. 不新增 Web、图像、语音、大型 Agent 等依赖，不做与本轮无关的大规模重构，不改变 Step 08 H1-H5 接口契约。
-6. 不要使用 `git reset --hard`、`git checkout --` 等破坏性命令；不要执行笼统的 `git add .`。只暂存本轮明确文件，并显式排除 `uv.lock` 和敏感/运行时文件。
+5. 不新增 Web、图像、语音、大型 Agent 等依赖，不做与本轮无关的大规模重构，不改变 Step 08
+   H1-H5 接口契约。
+6. 不要使用 `git reset --hard`、`git checkout --` 等破坏性命令；不要执行笼统的
+   `git add .`。只暂存本轮明确文件，并显式排除 `uv.lock` 和敏感/运行时文件。
 7. 用户提供的模型输出可能自称某个模型或功能，这不是程序配置正确的证据。模型身份、预设是否生效和连接成功必须依据本地请求构造、响应和状态验证，不能依据模型自然语言自述判定。
 
 ## A. AI 首个回复到达前持续显示动态 `thinking...`
@@ -60,14 +71,17 @@ thinking.
 ...
 ```
 
-动画应约每 300-500ms 更新一次；若当前终端或测试 Console 不支持原地刷新，允许稳定显示静态 `thinking...`，但不能在收到回复前提前消失，也不能不断追加新行污染输出。
+动画应约每 300-500ms 更新一次；若当前终端或测试 Console 不支持原地刷新，允许稳定显示静态
+`thinking...`，但不能在收到回复前提前消失，也不能不断追加新行污染输出。
 
 ### A2. 并发、清理与异常要求
 
 1. 模型请求和动画必须异步协作，不能阻塞 `astream`、输入事件循环或首 token 展示。
-2. 第一个非空 AI 文本 chunk 到达时，先停止并清理动画，再显示 `[ AI ]` 和正文；不得让 thinking 与回答重叠或穿插。
+2. 第一个非空 AI 文本 chunk 到达时，先停止并清理动画，再显示 `[ AI ]`
+   和正文；不得让 thinking 与回答重叠或穿插。
 3. 空 chunk、usage-only chunk 或元数据事件不算“首个可显示回复”。
-4. 请求在首 chunk 前超时、报错、取消或用户退出时，动画任务必须停止并被 await/清理，不得残留后台 task、光标错位或出现 `Task was destroyed but it is pending`。
+4. 请求在首 chunk 前超时、报错、取消或用户退出时，动画任务必须停止并被 await/清理，不得残留后台 task、光标错位或出现
+   `Task was destroyed but it is pending`。
 5. 如果模型完整结束但没有文本，也必须停止动画并显示受控错误或空响应提示。
 6. 快速 mock 回复也不得产生重复 `[ AI ]`、残留 `thinking...` 或明显闪烁造成的布局破坏。
 7. 动画文字、点数和光标控制不得进入聊天消息持久化、导出 Markdown 或结构化日志。
@@ -76,12 +90,14 @@ thinking.
 
 ## B. 聊天内切换模型失败必须受控恢复
 
-当前 `/model` 切换到缺少 API Key 的模型会让 `ChatEngineError` 穿透 TUI，程序退出并打印 traceback。必须修复整个切换事务和异常边界。
+当前 `/model` 切换到缺少 API Key 的模型会让 `ChatEngineError`
+穿透 TUI，程序退出并打印 traceback。必须修复整个切换事务和异常边界。
 
 ### B1. 切换前验证，失败不提交状态
 
 1. 切换前使用统一模型解析/客户端构造链路验证目标模型配置。
-2. 捕获 `ChatEngineError`、配置错误、缺少环境变量、客户端构造失败及可预见连接错误，转成脱敏、可操作的红色反馈；不得让 traceback 到达用户界面。
+2. 捕获
+   `ChatEngineError`、配置错误、缺少环境变量、客户端构造失败及可预见连接错误，转成脱敏、可操作的红色反馈；不得让 traceback 到达用户界面。
 3. 失败时必须原子回滚或根本不提交变更：
    - 当前会话 `model_name` 保持原模型；
    - `ChatEngine` 当前客户端和配置保持原模型；
@@ -93,7 +109,9 @@ thinking.
 
 ### B2. 顶层兜底
 
-在最合适的 TUI 边界增加受控兜底，避免可预见业务异常终止整个程序，但不得用宽泛 `except Exception: pass` 吞错。未知异常应记录脱敏诊断信息并给出稳定错误页；`KeyboardInterrupt`、正常退出和取消语义保持正确。
+在最合适的 TUI 边界增加受控兜底，避免可预见业务异常终止整个程序，但不得用宽泛
+`except Exception: pass`
+吞错。未知异常应记录脱敏诊断信息并给出稳定错误页；`KeyboardInterrupt`、正常退出和取消语义保持正确。
 
 测试至少覆盖：缺少 Key、非法 URL、factory 抛错、持久化失败、成功切换；失败后旧模型仍能继续回复，输出无 traceback，标题/engine/session/storage 四者一致。
 
@@ -102,19 +120,23 @@ thinking.
 人工测试中同一自定义模型可以正常聊天，但管理页测试连接显示“无法连接该模型”。这说明测试路径与聊天路径、调用方式或响应成功判定不一致。
 
 1. 查明实际根因，不能把失败提示直接改成成功。
-2. 聊天与连接测试必须复用同一个模型定义解析、Base URL、模型名、Key 环境变量解析和客户端 factory；不得维护两套漂移的连接配置逻辑。
+2. 聊天与连接测试必须复用同一个模型定义解析、Base
+   URL、模型名、Key 环境变量解析和客户端 factory；不得维护两套漂移的连接配置逻辑。
 3. 连接测试应执行最小、低输出的真实请求，并兼容项目实际客户端的同步/异步与 invoke/stream 契约；只在收到协议上有效的响应后判定成功。
 4. 成功判定不得要求响应对象必须是真值：某些有效响应正文可以为空。应根据调用是否完成、响应类型/结构是否有效判断，并对文本、AIMessage、流式 chunk 等项目支持的返回形式做规范化。
 5. 内置 `mock-chat` 只测试本地路径，不访问网络。
 6. HTTP、鉴权、超时、DNS、连接、响应结构错误分别转成简洁、脱敏且可操作的错误反馈；日志可保留异常类型和事件，但不能含 Key。
 7. 测试完成后不得污染正在聊天的 engine 客户端、模型选择或会话状态。
-8. 自动化测试使用 fake client 覆盖：有效非空响应、有效空文本响应、流式响应、鉴权错误、超时、无效响应；验证聊天与测试连接收到一致的模型名/Base URL/已存在 secret 标记，绝不输出 secret 内容。
+8. 自动化测试使用 fake
+   client 覆盖：有效非空响应、有效空文本响应、流式响应、鉴权错误、超时、无效响应；验证聊天与测试连接收到一致的模型名/Base
+   URL/已存在 secret 标记，绝不输出 secret 内容。
 
 ## D. 内置会话预设必须完整、可更新并真正注入每轮请求
 
 ### D1. 重写 5 个内置预设的完整 system prompt
 
-更新 `config/presets.yaml` 中以下内置预设：翻译助手、代码专家、创意写手、英语老师、通用助手。每个 prompt 都必须是完整、可执行的角色指令，不得只写一句简介，至少包括：
+更新 `config/presets.yaml`
+中以下内置预设：翻译助手、代码专家、创意写手、英语老师、通用助手。每个 prompt 都必须是完整、可执行的角色指令，不得只写一句简介，至少包括：
 
 1. 角色与目标；
 2. 工作原则和回答流程；
@@ -145,10 +167,14 @@ thinking.
 
 ### D3. 验证实际注入链路
 
-1. 新建会话、恢复历史会话和聊天内 `/preset` 切换后，每轮 `build_messages`/真实模型请求都必须把当前预设的完整 `system_prompt` 作为 system message 注入。
-2. 切换预设后保留历史上下文，但下一轮立即使用新 prompt；不使用预设时不得残留旧 system message。
+1. 新建会话、恢复历史会话和聊天内 `/preset` 切换后，每轮
+   `build_messages`/真实模型请求都必须把当前预设的完整 `system_prompt` 作为 system
+   message 注入。
+2. 切换预设后保留历史上下文，但下一轮立即使用新 prompt；不使用预设时不得残留旧 system
+   message。
 3. 会话 `preset_id`、TUI 当前预设和传给 ChatEngine 的 preset 必须一致。
-4. 不要通过询问模型“你是什么预设”来测试；fake client 必须直接捕获发送的 messages，断言 system message 内容和顺序。
+4. 不要通过询问模型“你是什么预设”来测试；fake
+   client 必须直接捕获发送的 messages，断言 system message 内容和顺序。
 5. 不应强迫模型逐字宣称预设名称；预设是行为指令，不是模型身份。可在 prompt 中要求被问及当前工作模式时如实描述角色，但程序验收仍以请求内容为准。
 
 测试至少覆盖 5 个 prompt 的完整性、旧内置预设原地同步、ID/引用不变、自定义预设不被覆盖、初始化幂等、新建/恢复/切换/取消预设的实际消息注入。
@@ -163,7 +189,8 @@ thinking.
 
 1. 使用统一的预设格式化函数；无预设显示“不使用预设”，自定义预设标明“自定义”。
 2. 标签必须依据该轮请求实际使用的快照生成，不能在中途切换后把历史消息错误标成新模型/新预设。
-3. 新生成回复必须准确显示；若现有 Message schema 没有逐消息模型/预设元数据，不要为追溯历史展示而无依据伪造。可保持旧历史消息的兼容展示，并在文档说明限制；只有确有必要且迁移安全时才扩展 schema。
+3. 新生成回复必须准确显示；若现有 Message
+   schema 没有逐消息模型/预设元数据，不要为追溯历史展示而无依据伪造。可保持旧历史消息的兼容展示，并在文档说明限制；只有确有必要且迁移安全时才扩展 schema。
 4. thinking 动画结束后再显示此标签；标签不能重复、换位或与正文重叠。
 5. 测试覆盖内置预设、自定义预设、无预设、切换模型/预设后的下一条回复，以及历史兼容行为。
 
@@ -195,7 +222,8 @@ thinking.
 
 ### F2. 必须逐项覆盖的页面和结果
 
-至少审查并测试：登录/欢迎、主菜单、新建聊天模型选择、预设选择、聊天命令帮助页、历史会话、搜索消息、模型管理所有 CRUD/默认/连接测试、预设管理所有 CRUD/默认/只读错误、导出单个/多个/全部/无效输入、用户管理切换/创建/删除，以及所有 `b` 返回路径。
+至少审查并测试：登录/欢迎、主菜单、新建聊天模型选择、预设选择、聊天命令帮助页、历史会话、搜索消息、模型管理所有 CRUD/默认/连接测试、预设管理所有 CRUD/默认/只读错误、导出单个/多个/全部/无效输入、用户管理切换/创建/删除，以及所有
+`b` 返回路径。
 
 成功和错误都要验收，尤其是原始问题中的：删除内置预设失败、导出选中会话成功、导出全部成功、导出菜单无效选项。测试不能只断言字符串存在，必须断言：
 
@@ -219,12 +247,14 @@ thinking.
 1，3-5, 7
 ```
 
-1. 在进入区间/序号解析前统一 Unicode 分隔符：中文逗号 `，`、英文逗号 `,`，并合理兼容全角分号 `；`/英文分号 `;`；全角连字符 `－` 规范为 `-`。
+1. 在进入区间/序号解析前统一 Unicode 分隔符：中文逗号 `，`、英文逗号
+   `,`，并合理兼容全角分号 `；`/英文分号 `;`；全角连字符 `－` 规范为 `-`。
 2. 忽略分隔符周围空白；去重且保持用户首次输入顺序。
 3. 区间必须包含首尾，明确拒绝倒序区间、空片段、零、负数、非数字和越界序号，并给出具体错误。
 4. 不要用宽泛字符串替换破坏会话名称或其他自由文本；只在批量序号解析器内部规范化。
 5. 搜索/历史若复用同一选择语法，应复用统一 parser；否则不要无依据扩大行为。
-6. 添加独立 parser 单元测试和导出流程集成测试，原始输入 `1，3，4` 必须成功选择对应 3 个会话。
+6. 添加独立 parser 单元测试和导出流程集成测试，原始输入 `1，3，4`
+   必须成功选择对应 3 个会话。
 
 ## H. 页面用户上下文与长导出列表布局
 
@@ -250,7 +280,8 @@ thinking.
 5. 会话条目；
 6. 选择提示。
 
-标题和分隔线必须在遍历会话之前输出，不能先拼接/打印全部条目后才打印标题。测试创建至少 25 个会话，断言标题索引小于 `[1]` 和最后一项，选择提示位于列表之后，并检查页面只出现一次标题。
+标题和分隔线必须在遍历会话之前输出，不能先拼接/打印全部条目后才打印标题。测试创建至少 25 个会话，断言标题索引小于
+`[1]` 和最后一项，选择提示位于列表之后，并检查页面只出现一次标题。
 
 如果终端高度已存在分页机制，应复用它；没有分页时本轮至少修正顺序，不要为了此问题引入复杂全屏框架。不得把标题重复插入每一条会话前。
 
@@ -270,19 +301,22 @@ thinking.
 10. 批量解析兼容 `,`、`，`、`;`、`；`、`-`、`－`、混合空格、区间、去重及各种非法输入。
 11. 搜索/导出页显示当前用户，用户切换后不残留旧用户名。
 12. 25+ 会话导出列表中标题先于第一项，提示位于最后一项之后。
-13. 一条端到端 fake/mock 流程串联：用户登录 → 自定义模型连接测试 → 新建带预设会话 → thinking → AI 标签 → 切换失败恢复 → 中文逗号批量导出 → feedback 与导出页同屏。
+13. 一条端到端 fake/mock 流程串联：用户登录 → 自定义模型连接测试 → 新建带预设会话 →
+    thinking → AI 标签 → 切换失败恢复 → 中文逗号批量导出 → feedback 与导出页同屏。
 
 测试应优先验证行为和状态，不依赖脆弱的整屏快照；对关键顺序使用索引/分屏断言。所有真实 API 路径必须通过依赖注入 fake 掉。
 
 ## 实现纪律与静态复核
 
-1. 优先复用或提取职责单一的 helper：thinking 生命周期、模型解析/factory、连接响应规范化、pending flash、批量序号解析、预设标签格式化。不要让聊天、连接测试和模型切换形成三套逻辑。
+1. 优先复用或提取职责单一的 helper：thinking 生命周期、模型解析/factory、连接响应规范化、pending
+   flash、批量序号解析、预设标签格式化。不要让聊天、连接测试和模型切换形成三套逻辑。
 2. 模型切换采用“准备新状态 → 验证 → 持久化/提交 → 发布”的事务思路；任何失败保持旧状态。
 3. 预设注入以实际 LangChain message 序列为依据；模型自然语言否认预设不等同于预设未注入。
 4. 内置预设同步必须更新旧记录而不是仅创建缺失项；保持引用稳定。
 5. 全文复核直接输出的红/绿反馈，列出保留直接输出的少数终止场景及理由。
 6. 不得把终端 ANSI 控制字符、thinking 文本或敏感配置写入持久化消息和导出。
-7. 不因本轮 UI 修复改变 mock token 为 0、真实 usage、异常退出保存用户消息、搜索用户隔离、导出用户隔离等既有契约。
+7. 不因本轮 UI 修复改变 mock
+   token 为 0、真实 usage、异常退出保存用户消息、搜索用户隔离、导出用户隔离等既有契约。
 8. 不无理由修改未来接口、数据库 schema 或依赖锁文件。
 
 ## 预计修改或检查的文件
@@ -312,12 +346,17 @@ thinking.
 必须创建或更新：
 
 - 本 Prompt：`project_records/prompts/debug_round07_sixth_test_interaction_fixes_prompt.md`
-- Session log：`project_records/session_logs/debug_round07_sixth_test_interaction_fixes_log.md`
+- Session
+  log：`project_records/session_logs/debug_round07_sixth_test_interaction_fixes_log.md`
 - 质量输出：`project_records/command_outputs/debug_round07_sixth_test_interaction_fixes_quality_output.md`
-- Git history：`project_records/git_history/debug_round07_sixth_test_interaction_fixes_git_history.md`
+- Git
+  history：`project_records/git_history/debug_round07_sixth_test_interaction_fixes_git_history.md`
 - 需求追踪矩阵：`docs/requirements_traceability_matrix.md`
 
-记录必须写实际命令和真实结果，不得预先编造通过、commit hash 或 tag。不得记录真实 Key、`.env` 内容、数据库私有数据或完整用户聊天内容。原始问题文件位于仓库外，不要擅自复制进 Git；Session log 只做脱敏摘要和逐项对应。
+记录必须写实际命令和真实结果，不得预先编造通过、commit
+hash 或 tag。不得记录真实 Key、`.env`
+内容、数据库私有数据或完整用户聊天内容。原始问题文件位于仓库外，不要擅自复制进 Git；Session
+log 只做脱敏摘要和逐项对应。
 
 ## 质量检查与人工验收
 
@@ -329,7 +368,8 @@ thinking.
 4. 项目现有 smoke 命令；
 5. `git diff --check`；
 6. 静态全文检查：裸露 traceback 路径、直接红/绿打印、旧的一句式内置 prompt、只按名称跳过内置同步、仅支持英文逗号的解析，以及标题晚于列表的输出路径；
-7. `git status --short`，确认 `.env`、数据、日志、导出、数据库、缓存和 `uv.lock` 未被误暂存。
+7. `git status --short`，确认 `.env`、数据、日志、导出、数据库、缓存和 `uv.lock`
+   未被误暂存。
 
 必须做一次 fake/mock 人工式 TUI 演练并记录脱敏结果，至少覆盖：
 
@@ -348,7 +388,9 @@ thinking.
 ## Git 要求
 
 1. 提交前再次区分“开始前用户已有修改”和“本轮修改”。
-2. 只暂存本轮文件；如果用户已有 `model_manager.py` / 测试修改与本轮重叠，必须保留并在 Git history 中如实说明归属，不能静默覆盖或把无法分离的用户修改擅自提交。
+2. 只暂存本轮文件；如果用户已有 `model_manager.py`
+   / 测试修改与本轮重叠，必须保留并在 Git
+   history 中如实说明归属，不能静默覆盖或把无法分离的用户修改擅自提交。
 3. `uv.lock` 除非本轮依赖确有变化且得到明确理由，否则保持未暂存。
 4. 建议主提交：
 
@@ -363,7 +405,9 @@ debug-round07-interaction-reliability
 ```
 
 6. 若由于用户已有重叠修改无法安全形成干净提交，不要强行提交；完成代码和测试后报告准确状态及需要人工决定的内容。
-7. Git history 记录必须在提交后填写真实 hash/tag/log。如果记录文件因此需要第二个纯文档提交，必须说明原因；不得声称工作区干净，除非 `git status` 确实干净或只剩明确保留的用户修改。
+7. Git
+   history 记录必须在提交后填写真实 hash/tag/log。如果记录文件因此需要第二个纯文档提交，必须说明原因；不得声称工作区干净，除非
+   `git status` 确实干净或只剩明确保留的用户修改。
 
 ## 完成标准
 
@@ -377,9 +421,11 @@ debug-round07-interaction-reliability
 6. AI 回复标签显示实际模型与预设；
 7. 全局成功/错误反馈与下一页同屏、顺序正确且只出现一次；
 8. 中文/英文分隔符批量导出均可用；搜索/导出显示当前用户；长列表标题顺序正确；
-9. 定向测试、完整 pytest、ruff、smoke 和 diff check 均通过；若任何检查失败，必须修复或如实报告，不能隐藏；
+9. 定向测试、完整 pytest、ruff、smoke 和 diff
+   check 均通过；若任何检查失败，必须修复或如实报告，不能隐藏；
 10. 敏感文件和运行时产物未提交，用户已有修改未丢失；
-11. Prompt、Session log、quality output、Git history 和需求追踪矩阵完整且与实际结果一致。
+11. Prompt、Session log、quality output、Git
+    history 和需求追踪矩阵完整且与实际结果一致。
 
 完成后输出：
 

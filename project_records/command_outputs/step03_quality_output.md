@@ -4,7 +4,9 @@
 
 ### 初次质量命令
 
-原样执行 `uv run ruff check .` 和 `uv run pytest -q` 时，uv 仍访问默认镜像 `https://pypi.tuna.tsinghua.edu.cn/simple/`，出现 TLS 握手失败。该问题与 Step 1、Step 2 记录一致，属于依赖索引网络问题，不是代码错误。
+原样执行 `uv run ruff check .` 和 `uv run pytest -q` 时，uv 仍访问默认镜像
+`https://pypi.tuna.tsinghua.edu.cn/simple/`，出现 TLS 握手失败。该问题与 Step 1、Step
+2 记录一致，属于依赖索引网络问题，不是代码错误。
 
 随后设置官方 PyPI 索引后执行：
 
@@ -43,7 +45,8 @@ ModuleNotFoundError: No module named 'src'
 
 修复方式：
 
-- 在 `scripts/init_db.py` 中将项目根目录加入 `sys.path`，保证 `uv run python scripts/init_db.py` 这种脚本执行方式可以导入 `src` 包。
+- 在 `scripts/init_db.py` 中将项目根目录加入 `sys.path`，保证
+  `uv run python scripts/init_db.py` 这种脚本执行方式可以导入 `src` 包。
 - 显式配置 stdout/stderr 为 UTF-8，避免中文成功提示在命令捕获中出现乱码。
 
 ## 最终必跑命令结果
@@ -84,4 +87,5 @@ $env:UV_DEFAULT_INDEX='https://pypi.org/simple'; uv run pytest -q
 ## 说明
 
 - MySQL 真实集成测试默认跳过，只有 `RUN_MYSQL_TESTS=true` 时才会连接真实 MySQL。
-- `scripts/init_db.py` 运行后创建的 SQLite 数据库位于 `data/sqlite/app.db`，属于运行期数据，受 `.gitignore` 保护，不提交到 Git。
+- `scripts/init_db.py` 运行后创建的 SQLite 数据库位于
+  `data/sqlite/app.db`，属于运行期数据，受 `.gitignore` 保护，不提交到 Git。

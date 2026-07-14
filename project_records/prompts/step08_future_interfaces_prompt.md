@@ -22,7 +22,9 @@ Step 7 已完成人工确认，继续执行 Step 8，不进入 Step 9。
 3. 不要提交 `.env`。
 4. 默认 pytest 必须使用 mock/fake 模式，不允许默认调用真实 API。
 5. 不要引入图像识别、语音识别、Web 框架、大型 Agent 框架等额外依赖。
-6. Tool Calling 预留接口不能默认注册危险工具，例如执行 shell、删除文件、读取敏感路径、读取 `.env`。
+6. Tool
+   Calling 预留接口不能默认注册危险工具，例如执行 shell、删除文件、读取敏感路径、读取
+   `.env`。
 
 重要执行要求：
 
@@ -34,7 +36,8 @@ Step 7 已完成人工确认，继续执行 Step 8，不进入 Step 9。
 - H1/H3/H4/H5 只做接口预留，不要写成完整实现。
 - H2 必须完成接口、数据结构、mock/stub 服务和测试，但默认不调用真实多模型 API。
 - 不要提交 `.env`、`data`、`logs`、数据库文件。
-- 如果 Step 8 主提交后又出现 `step08_git_history.md` 需要补充提交的情况，可以追加纯记录提交，必须说明原因，并保持工作区干净。
+- 如果 Step 8 主提交后又出现 `step08_git_history.md`
+  需要补充提交的情况，可以追加纯记录提交，必须说明原因，并保持工作区干净。
 
 本阶段目标：
 
@@ -67,7 +70,9 @@ H1 WebUI 接口：
 
 H2 多模型并行对比：
 
-- 必须实现 `ModelCompareRequest`、`ModelCompareResult`、`ModelCompareService`、`compare_models` async 方法。
+- 必须实现
+  `ModelCompareRequest`、`ModelCompareResult`、`ModelCompareService`、`compare_models`
+  async 方法。
 - mock 模式下可同时对多个 `model_name` 生成对比结果。
 - 返回字段至少包含 prompt、model_name、output、prompt_tokens、completion_tokens、latency_ms、error。
 - 必须使用 `asyncio.gather` 或等价方式体现并行设计。
@@ -100,8 +105,10 @@ H5 Tool Calling：
 
 文档、测试、记录和 Git 要求：
 
-- `docs/future_extensions.md` 必须说明每个预留功能的目标、当前完成程度、未来实现步骤、与现有 core/ui/storage 的关系、为什么当前不实现完整功能。
-- 测试覆盖所有 Protocol 可 import、stub 调用返回明确 NotImplemented 或受控结果、H2 mock 并行对比可用、单模型失败隔离、ToolRegistry 可注册和列出工具、不调用真实 API。
+- `docs/future_extensions.md`
+  必须说明每个预留功能的目标、当前完成程度、未来实现步骤、与现有 core/ui/storage 的关系、为什么当前不实现完整功能。
+- 测试覆盖所有 Protocol 可 import、stub 调用返回明确 NotImplemented 或受控结果、H2
+  mock 并行对比可用、单模型失败隔离、ToolRegistry 可注册和列出工具、不调用真实 API。
 - 保存 Prompt、session log、quality output，更新需求追踪矩阵。
 - 执行 smoke、ruff、pytest。
 - `git add .`
@@ -109,4 +116,5 @@ H5 Tool Calling：
 - `git tag step08-future-interfaces`
 - 写 `project_records/git_history/step08_git_history.md`
 
-完成后输出摘要、测试结果、commit hash、tag、已知风险，并提示：“请人工确认后再发送 Step 9 Prompt”。
+完成后输出摘要、测试结果、commit hash、tag、已知风险，并提示：“请人工确认后再发送 Step 9
+Prompt”。

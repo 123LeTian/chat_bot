@@ -20,7 +20,8 @@
 
 - Python 3.10：`src/compat.py` 提供 `StrEnum` 兼容边界，Python 3.10.20 全量回归通过。
 - 配置管理：环境与完整 YAML 配置树均由 `BaseSettings` 模型验证。
-- Token 统计：保留原始流式 chunk 并读取 `usage_metadata`，测试验证供应商返回的 17/4 Token 被准确传递。
+- Token 统计：保留原始流式 chunk 并读取 `usage_metadata`，测试验证供应商返回的 17/4
+  Token 被准确传递。
 - 三种存储：SQLite、File 和真实 MySQL 均已有行为验证。
 
 ## 验证摘要
@@ -33,6 +34,8 @@
 
 ## 边界说明
 
-需求实现完成与生产凭据安全验收是两个结论。此前在会话中公开的凭据未轮换，因此本报告不创建或移动 `acceptance-production-integration-v1`；第三轮需求验收使用独立 tag `acceptance-round03-v1`。
+需求实现完成与生产凭据安全验收是两个结论。此前在会话中公开的凭据未轮换，因此本报告不创建或移动
+`acceptance-production-integration-v1`；第三轮需求验收使用独立 tag
+`acceptance-round03-v1`。
 
 用户原有未提交改动与外部报告保持原样，不属于本轮交付内容。

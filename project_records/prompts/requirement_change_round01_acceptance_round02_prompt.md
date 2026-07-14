@@ -2,7 +2,8 @@
 
 ## User Request
 
-第一次需求变更 `REQ-001` 已完成实现、首次验收和人工检验后 debug。现在进行需求变更后的第一次完整检验：必须以《需求说明文档》和《需求变更与扩展登记》为唯一需求依据，不得只检查功能表。逐条覆盖项目定位、技术栈与版本、架构和异步约束、A1-H5、存储设计、五类数据实体、目录与交付结构、配置和安全、教学与 Git 要求，以及 REQ-001 的全部描述和六项验收标准。验证实现、测试、文档、真实运行证据与 Git 记录一致。只处理本轮检验发现的真实缺口，不新增需求，不提前开展下一项需求变更。
+第一次需求变更 `REQ-001`
+已完成实现、首次验收和人工检验后 debug。现在进行需求变更后的第一次完整检验：必须以《需求说明文档》和《需求变更与扩展登记》为唯一需求依据，不得只检查功能表。逐条覆盖项目定位、技术栈与版本、架构和异步约束、A1-H5、存储设计、五类数据实体、目录与交付结构、配置和安全、教学与 Git 要求，以及 REQ-001 的全部描述和六项验收标准。验证实现、测试、文档、真实运行证据与 Git 记录一致。只处理本轮检验发现的真实缺口，不新增需求，不提前开展下一项需求变更。
 
 ## 开始前必须恢复上下文
 
@@ -59,28 +60,34 @@ git ls-files ".env*"
 - debug Git history 提交：`98bf614b5a42a2ec495fe43641c026f550635622`
 - 已有用户改动：`uv.lock`（包索引镜像源重写）
 - 已有未跟踪文件：`project_records/review_reports/acceptance_round02_external_integration_report.md`
-- Docker Desktop 位于 `D:\tools\Docker`；专用容器 `requirement-change-round01-mysql` 使用 `mysql:8.4`，编写时处于运行状态
+- Docker Desktop 位于 `D:\tools\Docker`；专用容器 `requirement-change-round01-mysql`
+  使用 `mysql:8.4`，编写时处于运行状态
 
 执行时必须重新核对。不得还原、格式化、覆盖、删除或误提交上述用户既有改动。旧外部集成报告不是本轮报告，不得覆盖或冒充本轮证据。
 
 ## 安全边界
 
-1. 不读取、打印、记录、复制或提交 `.env`、`.env.dev`、`.env.test`、`.env.prod` 的完整内容。
-2. 不输出 API Key、数据库密码、Authorization header、连接字符串、真实 token 或供应商秘密；只报告“已配置/未配置”和脱敏状态。
+1. 不读取、打印、记录、复制或提交 `.env`、`.env.dev`、`.env.test`、`.env.prod`
+   的完整内容。
+2. 不输出 API Key、数据库密码、Authorization
+   header、连接字符串、真实 token 或供应商秘密；只报告“已配置/未配置”和脱敏状态。
 3. 不提交任何真实环境文件、`data/`、`logs/`、数据库文件、导出文件、缓存或容器数据。
 4. 默认测试必须固定在 test/mock/临时资源，不得调用真实 LLM API，不得连接生产数据库。
 5. prod 验证只允许使用本轮专用隔离 MySQL；不得连接或写入真实生产库。
 6. prod 的 LLM 部分使用受控 mock 即满足登记中的“正式模型或模拟”，不要产生真实计费。
-7. MySQL 测试数据统一使用 `requirement_change_round02_` 前缀，并在 `finally` 中精确清理；不得删除其他数据。
+7. MySQL 测试数据统一使用 `requirement_change_round02_` 前缀，并在 `finally`
+   中精确清理；不得删除其他数据。
 8. 日志、异常、测试输出和项目记录中不得出现秘密原文。
 9. 不引入 Web、OCR、语音识别或大型 Agent 框架；H1/H3/H4/H5 只验证预留边界，H2 只验证既定 mock/stub。
-10. 不重新 `git init`，不移动或删除已有 tag，不重做 Step 0-Step 9，不进入下一项需求变更。
+10. 不重新 `git init`，不移动或删除已有 tag，不重做 Step 0-Step
+    9，不进入下一项需求变更。
 
 ## 检验原则
 
 - 证据优先：每个“通过”必须对应代码、自动化测试、真实运行或人工操作证据。
 - 不以文件名、注释、接口存在或配置解析成功代替行为验证。
-- 不把 mock SQLite 冒充 prod MySQL，不把普通 list 拼接冒充 LangChain Memory，不把一次性完整字符串冒充逐 token 流式输出。
+- 不把 mock SQLite 冒充 prod MySQL，不把普通 list 拼接冒充 LangChain
+  Memory，不把一次性完整字符串冒充逐 token 流式输出。
 - H1/H3/H4/H5 的正确结果是接口已预留、未越界实现；不得因其没有完整产品功能而误报缺陷。
 - H2 的正确结果是 mock/stub 并行对比已实现且失败隔离；不得声称默认支持真实多模型并发。
 - 先审查、再复现、再最小修复；不得进行无关重构或依赖升级。
@@ -101,7 +108,8 @@ git ls-files ".env*"
 - 项目仍是教学型 LangChain 多轮会话系统，当前交互实现为 TUI；WebUI 只能保留统一接口，不得出现未登记的完整 Web 实现。
 - Python 最低版本必须是 3.10；代码不得依赖仅在 3.11/3.12 可用且没有兼容处理的语法或标准库行为。
 - 环境管理使用 uv；安装、运行、测试和锁文件流程可复现。
-- 全链路设计保持 `asyncio`：LLM、存储、文件 IO、日志和用户输入不得在事件循环中执行已知阻塞操作。
+- 全链路设计保持
+  `asyncio`：LLM、存储、文件 IO、日志和用户输入不得在事件循环中执行已知阻塞操作。
 - 架构保持业务层、数据模型层、存储层、接口定义层和 UI 实现层的单向依赖；core 不依赖 TUI，TUI 不直接依赖具体存储后端。
 
 #### 依赖和版本
@@ -117,7 +125,8 @@ git ls-files ".env*"
 - `pytest`、`pytest-asyncio`、`ruff`
 - MySQL 8 认证所需的既有安全依赖可保留，但必须说明依据。
 - 不得存在未登记的 Web、OCR、图像识别、语音识别或大型 Agent 框架。
-- `uv lock --check` 必须通过；不得为了检验而重写或提交当前用户已有的 `uv.lock` 镜像源差异。
+- `uv lock --check` 必须通过；不得为了检验而重写或提交当前用户已有的 `uv.lock`
+  镜像源差异。
 
 #### Python 兼容性
 
@@ -144,19 +153,25 @@ git ls-files ".env*"
 - `StorageBackend` 必须定义统一异步契约，SQLite、MySQL、File 三个后端实现同一组行为。
 - `StorageFactory` 必须按配置选择 `sqlite|mysql|file`，拒绝空值和非法类型，不静默回退。
 - 对三个后端运行同一套契约测试：用户、预设、会话、消息、搜索、token、用户配置 CRUD，以及更新模型/预设等当前正式接口。
-- SQLite 使用 `aiosqlite` 和独立文件；MySQL 使用 `aiomysql` 和参数化 SQL；FileBackend 的文件读取、写入和原子持久化不得阻塞事件循环。
+- SQLite 使用 `aiosqlite` 和独立文件；MySQL 使用 `aiomysql`
+  和参数化 SQL；FileBackend 的文件读取、写入和原子持久化不得阻塞事件循环。
 - 三个后端的错误语义、排序、唯一性、级联删除和返回 Pydantic 模型应一致；差异必须有需求依据和测试。
 
 #### 五类数据实体与关系
 
 逐字段核对 Pydantic Schema、SQLite DDL、MySQL DDL、File 序列化和测试：
 
-- User：`id`、`username` 唯一、`default_model`、`default_preset_id`、`created_at`、`updated_at`。
-- Session：`id`、`user_id`、`title`、`model_name`、`preset_id`、prompt/completion token 累计、时间字段。
-- Message：`id`、`session_id`、`role`、`content`、prompt/completion token、`created_at`。
-- Preset：`id`、可空 `user_id`、`name`、`description`、`system_prompt`、`is_builtin`、时间字段。
+- User：`id`、`username`
+  唯一、`default_model`、`default_preset_id`、`created_at`、`updated_at`。
+- Session：`id`、`user_id`、`title`、`model_name`、`preset_id`、prompt/completion
+  token 累计、时间字段。
+- Message：`id`、`session_id`、`role`、`content`、prompt/completion
+  token、`created_at`。
+- Preset：`id`、可空
+  `user_id`、`name`、`description`、`system_prompt`、`is_builtin`、时间字段。
 - UserConfig：`id`、`user_id`、`key`、`value`、`updated_at`，同一用户 key 唯一。
-- 关系必须满足 User 1:N Session、Session 1:N Message、User 1:N 私有 Preset、Preset 1:N Session（可空）、User 1:N UserConfig。
+- 关系必须满足 User 1:N Session、Session 1:N Message、User 1:N 私有 Preset、Preset 1:N
+  Session（可空）、User 1:N UserConfig。
 - 删除用户必须清理其会话、消息、私有预设和配置；删除会话必须清理消息；删除预设后会话引用必须按既定契约安全处理。
 - datetime 必须保持 UTC/时区语义，SQLite/MySQL/File 往返后不丢失关键字段。
 
@@ -196,27 +211,33 @@ git ls-files ".env*"
 ### F. 导出 F1-F2
 
 - Markdown 包含会话元数据和完整消息，内容、角色、顺序正确。
-- 路径严格位于 `data/users/{username}/exports/`，文件名包含安全标题和日期，不允许路径穿越。
+- 路径严格位于
+  `data/users/{username}/exports/`，文件名包含安全标题和日期，不允许路径穿越。
 
 ### G. 基础设施 G1-G3
 
 - G1：超时、最大重试、最终失败、成功重试和取消行为均有受控测试。
-- G2：JSON Lines 结构化日志完整、并发写入安全、关闭时 flush、写入失败可传播、敏感字段递归脱敏。
+- G2：JSON
+  Lines 结构化日志完整、并发写入安全、关闭时 flush、写入失败可传播、敏感字段递归脱敏。
 - G3：完整 Pydantic 配置树验证，日志配置独立，配置优先级和秘密边界符合 REQ-001。
 
 ### H. 后期接口 H1-H5
 
 - H1：统一 UI Protocol 可导入，TUI 依赖业务接口，WebUI 没有越界实现或引入框架。
-- H2：请求/结果模型、`ModelCompareService`、async compare、`asyncio.gather` 或等价并发、单模型失败隔离、mock 默认零真实 API。
+- H2：请求/结果模型、`ModelCompareService`、async compare、`asyncio.gather`
+  或等价并发、单模型失败隔离、mock 默认零真实 API。
 - H3：多模态 DTO/Protocol 和明确 NotImplemented stub；无 OCR/识图依赖。
 - H4：STT/TTS DTO/Protocol 和明确 NotImplemented stub；无语音依赖。
-- H5：Tool Protocol/Registry/请求结果模型；只允许安全注册和列出，不注册 shell、删除、敏感文件读取等危险工具。
+- H5：Tool
+  Protocol/Registry/请求结果模型；只允许安全注册和列出，不注册 shell、删除、敏感文件读取等危险工具。
 - 对需求文档“H2 基础功能完成后必须实现”的表述做准确判定：当前可接受交付是已经可运行、可并发、可失败隔离的 mock/stub 服务；若文档或 README 声称真实多模型 API 已完成，应判为文档缺陷。
 
 ### REQ-001 多环境隔离
 
-- `APP_ENV` 缺失时为 dev；只接受精确的 `dev|test|prod`；空白、大小写错误和非法值立即失败。
-- 加载顺序必须为：代码安全默认值 < `config.yaml` < `config.{APP_ENV}.yaml` < `.env.{APP_ENV}` < 进程环境变量。
+- `APP_ENV` 缺失时为 dev；只接受精确的
+  `dev|test|prod`；空白、大小写错误和非法值立即失败。
+- 加载顺序必须为：代码安全默认值 < `config.yaml` < `config.{APP_ENV}.yaml` <
+  `.env.{APP_ENV}` < 进程环境变量。
 - YAML 深度合并必须保留未覆盖的同级嵌套字段；最终完整树必须经过 Pydantic 校验。
 - 不默认读取通用 `.env`；显式 `env_path` 仅可用于受控测试且不能绕过环境合法性。
 - dev/test/prod 的 YAML、dotenv 模板、模型配置和数据源必须彼此独立。
@@ -249,7 +270,8 @@ git diff --check
 必须额外验证：
 
 1. 在宿主进程预设错误/生产 `APP_ENV` 时，默认 pytest 仍只使用 test/mock/临时资源。
-2. 使用三个虚构秘密哨兵证明 `.env.dev/.env.test/.env.prod` 不串读，且进程环境拥有最高优先级；输出不得包含哨兵原文。
+2. 使用三个虚构秘密哨兵证明 `.env.dev/.env.test/.env.prod`
+   不串读，且进程环境拥有最高优先级；输出不得包含哨兵原文。
 3. 对非法、空白和大小写错误的 `APP_ENV` 做参数化失败测试。
 4. 检查日志和异常文本不包含 API Key、MySQL 密码、完整连接串或 dotenv 内容。
 5. 检查 TUI 不直接实例化 SQLite/MySQL/File 后端，业务层不依赖 TUI。
@@ -257,14 +279,16 @@ git diff --check
 7. 用共享契约分别验证 SQLite、File 和隔离 MySQL；MySQL 契约不得用 SQLite/mock 替代。
 8. 对 SQLite/MySQL/File 做实体字段往返、排序、唯一性、关联更新和级联删除验证。
 9. 验证 FileBackend 的业务路径文件 IO 离开事件循环线程，且写入采用既有原子策略。
-10. 核对 `pyproject.toml`、`requirements.txt`、`uv.lock` 的直接依赖集合和固定版本无矛盾；镜像 URL 差异不等于版本差异。
+10. 核对 `pyproject.toml`、`requirements.txt`、`uv.lock`
+    的直接依赖集合和固定版本无矛盾；镜像 URL 差异不等于版本差异。
 
 ## 第三阶段：真实三环境验收
 
 ### dev
 
 - `APP_ENV=dev`，确认选中 dev YAML、dev dotenv 路径、dev SQLite 和低成本/mock 模型。
-- 使用 `requirement_change_round02_dev_` 唯一标识完成：创建用户 -> 选择/创建预设 -> 新建会话 -> 两轮对话 -> 会话内模型切换 -> 搜索 -> 重命名 -> 导出。
+- 使用 `requirement_change_round02_dev_`
+  唯一标识完成：创建用户 -> 选择/创建预设 -> 新建会话 -> 两轮对话 -> 会话内模型切换 -> 搜索 -> 重命名 -> 导出。
 - 验证标题生成、Memory、消息持久化、token 统计、结构化日志和导出路径。
 
 ### test
@@ -274,18 +298,23 @@ git diff --check
 
 ### prod
 
-- 优先复用专用容器 `requirement-change-round01-mysql`；执行前确认镜像为 `mysql:8.4`、容器运行且数据库是隔离测试用途。
-- Docker CLI 路径可使用 `D:\tools\Docker\resources\bin\docker.exe`，不得修改全局安全或代理设置。
+- 优先复用专用容器 `requirement-change-round01-mysql`；执行前确认镜像为
+  `mysql:8.4`、容器运行且数据库是隔离测试用途。
+- Docker CLI 路径可使用
+  `D:\tools\Docker\resources\bin\docker.exe`，不得修改全局安全或代理设置。
 - `APP_ENV=prod`，由 `ConfigManager` 加载被忽略的 `.env.prod`；不得读取或打印文件内容。
-- 使用真实 MySQL 和受控 mock LLM 完成：创建用户 -> 预设 -> 新建会话 -> 两轮对话 -> 搜索 -> 导出。
+- 使用真实 MySQL 和受控 mock
+  LLM 完成：创建用户 -> 预设 -> 新建会话 -> 两轮对话 -> 搜索 -> 导出。
 - 使用独立连接查询确认业务记录实际写入专用数据库；执行显式事务 rollback 并确认回滚记录为零。
 - dev/test 流程执行前后，查询 prod，确认对应 dev/test 标识始终为零。
 
 ### 交叉隔离与清理
 
 - 同时保留三个环境的唯一标识，分别从三个后端查询；每个环境只能看到自己的标识。
-- 在 `finally` 中按精确 ID 删除本轮用户，依靠外键级联清理会话、消息、预设和配置；删除本轮导出目录。
-- 查询 prod MySQL，确认 `requirement_change_round02_` 前缀在 users、sessions、messages、presets、user_configs 中均为零残留。
+- 在 `finally`
+  中按精确 ID 删除本轮用户，依靠外键级联清理会话、消息、预设和配置；删除本轮导出目录。
+- 查询 prod MySQL，确认 `requirement_change_round02_`
+  前缀在 users、sessions、messages、presets、user_configs 中均为零残留。
 - 不删除 `requirement_change_round01_` 之外的历史/其他用户数据，不删除容器或其他容器。
 
 ## 第四阶段：TUI 第二次人工检验
@@ -319,12 +348,16 @@ git diff --check
 - `project_records/session_logs/requirement_change_round01_acceptance_round02_log.md`
 - `project_records/command_outputs/requirement_change_round01_acceptance_round02_quality_output.md`
 - `project_records/git_history/requirement_change_round01_acceptance_round02_git_history.md`
-- 若发现并修复缺口：更新对应源码、测试、README、architecture 和 requirements traceability matrix
+- 若发现并修复缺口：更新对应源码、测试、README、architecture 和 requirements
+  traceability matrix
 - 只有证据变化时才更新 `docs/需求变更与扩展登记.md`；不得机械改写已完成内容
 
-Review report 必须逐项列出 A1-H5 和 REQ-001 的状态、证据、缺口、严重级别及结论。Session log 必须记录目标、关键决策、实际命令、修改、未完成项和 3W1H。Quality output 只记录脱敏结果，不记录秘密。
+Review report 必须逐项列出 A1-H5 和 REQ-001 的状态、证据、缺口、严重级别及结论。Session
+log 必须记录目标、关键决策、实际命令、修改、未完成项和 3W1H。Quality
+output 只记录脱敏结果，不记录秘密。
 
-Review report 还必须包含独立章节：项目定位、Python/uv、依赖版本、分层与异步、三存储契约、五类实体与关系、目录结构、安全边界、教学与 Git 要求。最终附上两份“零遗漏核对表”：
+Review
+report 还必须包含独立章节：项目定位、Python/uv、依赖版本、分层与异步、三存储契约、五类实体与关系、目录结构、安全边界、教学与 Git 要求。最终附上两份“零遗漏核对表”：
 
 1. 《需求说明文档》逐条核对表，包含文档章节/编号、原要求摘要、证据和状态。
 2. 《需求变更与扩展登记》逐条核对表，包含需求描述 1-4、实现步骤 1-3、验收标准 1-6、证据和状态。
@@ -371,7 +404,9 @@ docs: record second post-change acceptance
 fix: complete second post-change acceptance
 ```
 
-仅当所有自动化、真实三环境、prod MySQL、交叉隔离、清理和用户要求的人工检验均通过，且无未说明 P1/P2，才允许创建 annotated tag：
+仅当所有自动化、真实三环境、prod
+MySQL、交叉隔离、清理和用户要求的人工检验均通过，且无未说明 P1/P2，才允许创建 annotated
+tag：
 
 ```text
 requirement-change-round01-acceptance-round02-v1
@@ -409,7 +444,8 @@ docs: record second post-change acceptance git history
 4. 第二次人工检验项目的用户确认状态。
 5. dev/test/prod 业务流程、数据源和秘密隔离结论。
 6. prod 隔离 MySQL 来源、事务、写入位置、交叉隔离和零残留证据。
-7. Python 双版本、依赖、smoke、专项 pytest、三存储契约、ruff、全量 pytest 和 diff check 结果。
+7. Python 双版本、依赖、smoke、专项 pytest、三存储契约、ruff、全量 pytest 和 diff
+   check 结果。
 8. 两份零遗漏核对表的通过/失败/阻塞/待人工数量。
 9. 发现并修复的 P1/P2/P3 问题；若无则明确写“未发现”。
 10. 新增/修改文件清单。

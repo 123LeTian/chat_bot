@@ -1,6 +1,7 @@
 # 第二轮真实 MySQL 集成专项复验 Prompt
 
-现在对 `langchain-chat` 项目执行真实 MySQL 集成专项复验。真实 LLM 已验证通过，人工 TUI 已由用户完成，本轮不重复调用真实 LLM，只验证 MySQL，并判断 v1.1 是否可升级为生产集成通过。
+现在对 `langchain-chat`
+项目执行真实 MySQL 集成专项复验。真实 LLM 已验证通过，人工 TUI 已由用户完成，本轮不重复调用真实 LLM，只验证 MySQL，并判断 v1.1 是否可升级为生产集成通过。
 
 ## 验收依据
 
@@ -13,7 +14,8 @@
 
 用户授权连接隔离 MySQL 测试实例，并在其中执行建表、CRUD、事务、回滚、级联删除和清理。
 
-1. 检查并配置 `MYSQL_HOST`、`MYSQL_PORT`、`MYSQL_USER`、`MYSQL_PASSWORD`、`MYSQL_DATABASE`、`RUN_MYSQL_TESTS=true`。
+1. 检查并配置
+   `MYSQL_HOST`、`MYSQL_PORT`、`MYSQL_USER`、`MYSQL_PASSWORD`、`MYSQL_DATABASE`、`RUN_MYSQL_TESTS=true`。
 2. 不得打印或记录 `.env`、密码、连接字符串或其他密钥原文。
 3. `.env` 只能更新上述 MySQL 键，不得覆盖 LLM 或其他配置，不得提交。
 4. 只有确认数据库为隔离测试库时才允许写入；否则标记“阻塞”并停止。
@@ -40,19 +42,25 @@ git check-ignore .env
 git ls-files .env
 ```
 
-预计用户基线改动为 `src/core/model_manager.py`、`tests/test_model_manager.py`、`uv.lock`。只报告 MySQL 配置键是否已配置，不显示值。
+预计用户基线改动为
+`src/core/model_manager.py`、`tests/test_model_manager.py`、`uv.lock`。只报告 MySQL 配置键是否已配置，不显示值。
 
 ## 准备隔离 MySQL
 
 优先使用用户已有的隔离测试库。必须确认配置完整、`RUN_MYSQL_TESTS=true`、数据库名称明确属于测试环境。
 
-如果没有现成环境但 Docker 可用，允许创建专用容器 `langchain-chat-acceptance-mysql`，使用空闲本地端口、专用数据库 `langchain_chat_acceptance`、专用用户和随机测试密码。不得停止、删除或修改其他容器。等待健康检查通过后再测试。
+如果没有现成环境但 Docker 可用，允许创建专用容器
+`langchain-chat-acceptance-mysql`，使用空闲本地端口、专用数据库
+`langchain_chat_acceptance`、专用用户和随机测试密码。不得停止、删除或修改其他容器。等待健康检查通过后再测试。
 
 如果无法确认隔离环境，停止并标记“阻塞”。
 
 ## 静态检查
 
-检查 `src/storage/mysql_backend.py`、`src/storage/base.py`、`src/storage/factory.py`、`tests/test_storage.py` 和配置加载逻辑，确认 MySQL 后端完整实现 `StorageBackend`，使用参数化 SQL，具备初始化、事务、提交、回滚和关闭逻辑，且不存在硬编码凭据。
+检查
+`src/storage/mysql_backend.py`、`src/storage/base.py`、`src/storage/factory.py`、`tests/test_storage.py`
+和配置加载逻辑，确认 MySQL 后端完整实现
+`StorageBackend`，使用参数化 SQL，具备初始化、事务、提交、回滚和关闭逻辑，且不存在硬编码凭据。
 
 ## 真实 MySQL 专项验证
 
@@ -81,7 +89,8 @@ uv run pytest -q tests/test_storage.py -k mysql
 
 ## 数据清理
 
-所有临时数据必须在 `finally` 中清理。清理后查询确认不存在 `acceptance_mysql_` 前缀残留，不得删除其他数据。清理失败必须如实标为 P1/P2。
+所有临时数据必须在 `finally` 中清理。清理后查询确认不存在 `acceptance_mysql_`
+前缀残留，不得删除其他数据。清理失败必须如实标为 P1/P2。
 
 如果使用专用 Docker，可在验证后停止并删除本轮容器和卷；若保留供复验，必须记录原因和状态。
 
@@ -99,7 +108,9 @@ git status --ignored
 git status --short --branch
 ```
 
-确认真实 MySQL 测试不再因 `RUN_MYSQL_TESTS` 跳过，全量测试零失败，没有新增非预期跳过，`.env` 和运行数据未进入 Git，用户基线改动保持原样。
+确认真实 MySQL 测试不再因 `RUN_MYSQL_TESTS`
+跳过，全量测试零失败，没有新增非预期跳过，`.env`
+和运行数据未进入 Git，用户基线改动保持原样。
 
 ## 判定规则
 
@@ -124,7 +135,8 @@ Prompt 文件必须保存本提示词完整原文。报告必须包含环境来�
 
 ## Git 要求
 
-主提交只逐个暂存前四份记录，执行 `git diff --cached --name-only` 和 `git diff --cached --check`，不得包含 `.env`、源码、测试、配置、运行数据或用户基线改动。
+主提交只逐个暂存前四份记录，执行 `git diff --cached --name-only` 和
+`git diff --cached --check`，不得包含 `.env`、源码、测试、配置、运行数据或用户基线改动。
 
 主提交：
 

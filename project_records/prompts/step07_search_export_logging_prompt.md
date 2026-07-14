@@ -4,7 +4,8 @@
 
 继续已开始的 Step 7，不重新开始项目，不重新 git init，不重做 Step 0-Step 6。
 
-先从当前本地仓库恢复上下文，读取架构、实施计划、需求追踪矩阵、Step 6 session log 和 Step 6 model switch fix git history，并执行：
+先从当前本地仓库恢复上下文，读取架构、实施计划、需求追踪矩阵、Step 6 session log 和 Step
+6 model switch fix git history，并执行：
 
 - `git status --short --branch`
 - `git diff --stat`
@@ -51,4 +52,6 @@ Step 7 目标：
 - `git commit -m "feat: add search export stats and structured logging"`
 - `git tag step07-search-export-logging`
 
-并生成 Step 7 prompt、session log、quality output、git history 记录，最后输出完成摘要、文件列表、测试结果、commit hash、tag、当前 git status、已知风险，停止等待 Step 8。
+并生成 Step 7 prompt、session log、quality output、git
+history 记录，最后输出完成摘要、文件列表、测试结果、commit hash、tag、当前 git
+status、已知风险，停止等待 Step 8。

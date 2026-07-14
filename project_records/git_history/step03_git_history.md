@@ -24,7 +24,8 @@ step03-storage-backends
 
 ## Git history 记录补充提交说明
 
-本文件需要记录 Step 3 主提交 hash 和 tag，因此只能在主提交与 tag 创建之后生成。按照 Step 0 / Step 1 / Step 2 的记录模式，本文件将通过一个纯记录提交补充，不修改功能代码。
+本文件需要记录 Step 3 主提交 hash 和 tag，因此只能在主提交与 tag 创建之后生成。按照 Step
+0 / Step 1 / Step 2 的记录模式，本文件将通过一个纯记录提交补充，不修改功能代码。
 
 ## git status --short --branch 输出
 
@@ -60,7 +61,8 @@ step03-storage-backends
 
 ## 范围确认
 
-- 已实现 SQLiteBackend、FileBackend、MySQLBackend、StorageFactory 和 `scripts/init_db.py`。
+- 已实现 SQLiteBackend、FileBackend、MySQLBackend、StorageFactory 和
+  `scripts/init_db.py`。
 - 已补充存储层测试。
 - 已更新需求追踪矩阵、Prompt 历史、Session log 和质量输出记录。
 - 未提交 `.env`、`data/`、`logs/` 或数据库文件。

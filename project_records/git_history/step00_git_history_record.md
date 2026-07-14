@@ -2,7 +2,8 @@
 
 ## 本次补充提交
 
-本次补充提交用于修复 Step 00 记录完整性问题：将已经存在但未被 Git 跟踪的 `project_records/git_history/step00_git_history.md` 纳入版本控制。
+本次补充提交用于修复 Step 00 记录完整性问题：将已经存在但未被 Git 跟踪的
+`project_records/git_history/step00_git_history.md` 纳入版本控制。
 
 ## 补充 commit hash
 
@@ -25,7 +26,8 @@ step00-git-history-record
 
 ## git status 摘要
 
-补充提交 `c9e452088fe91d758325b732c1658bbfa7b24721` 完成后，继续创建本文件记录补充提交的真实 hash、tag 和 git log 输出。
+补充提交 `c9e452088fe91d758325b732c1658bbfa7b24721`
+完成后，继续创建本文件记录补充提交的真实 hash、tag 和 git log 输出。
 
 ## 范围确认
 

@@ -2,7 +2,9 @@
 
 ## 本阶段目标
 
-Step 5 的目标是实现对话引擎核心：ChatEngine、LangChain message history、astream、mock 模式、真实 OpenAI 兼容模型配置边界、token 统计、超时重试和模型切换。不进入 Step 6，不实现 TUI，不调用真实 API。
+Step 5 的目标是实现对话引擎核心：ChatEngine、LangChain message
+history、astream、mock 模式、真实 OpenAI 兼容模型配置边界、token 统计、超时重试和模型切换。不进入 Step
+6，不实现 TUI，不调用真实 API。
 
 ## 起点确认
 
@@ -29,20 +31,29 @@ Step 5 的目标是实现对话引擎核心：ChatEngine、LangChain message his
   - `estimate_tokens`
 - 更新 `src/core/__init__.py` 导出 ChatEngine 相关对象。
 - 新增 `tests/test_chat_engine.py`。
-- 更新 `docs/architecture.md`，说明 Step 5 已落地的 LangChain Memory/message history 设计。
-- 更新 `docs/requirements_traceability_matrix.md`，将 A1-A5、E2、G1、G3 相关能力推进到 ChatEngine 层状态。
+- 更新 `docs/architecture.md`，说明 Step 5 已落地的 LangChain Memory/message
+  history 设计。
+- 更新
+  `docs/requirements_traceability_matrix.md`，将 A1-A5、E2、G1、G3 相关能力推进到 ChatEngine 层状态。
 - 写入 `project_records/command_outputs/step05_quality_output.md`。
 
 ## 关键设计决策
 
-- ChatEngine 不直接写数据库；用户消息和 AI 消息持久化继续由 Step 4 的 SessionManager 负责。
-- `SessionChatMessageHistory` 继承 LangChain `BaseChatMessageHistory`，通过 `StorageBackend.list_messages(session_id)` 异步加载历史。
+- ChatEngine 不直接写数据库；用户消息和 AI 消息持久化继续由 Step
+  4 的 SessionManager 负责。
+- `SessionChatMessageHistory` 继承 LangChain `BaseChatMessageHistory`，通过
+  `StorageBackend.list_messages(session_id)` 异步加载历史。
 - 存储层消息转换为 LangChain `HumanMessage`、`AIMessage`、`SystemMessage`。
-- `build_messages()` 将系统 preset prompt 放在消息序列前部，再追加 message history 和当前用户输入。
-- mock 模型和真实 `ChatOpenAI` 使用同一套 LangChain message 构造结果，mock 不绕过核心逻辑。
-- `stream_chat()` 返回 async generator，先产出多个 `chunk` 事件，最后产出 `done` 事件并携带 token 统计。
-- `switch_model()` 只更新模型名，不清空存储中的历史消息；下一轮仍按同一 `session_id` 加载上下文。
-- token 统计优先读取 LangChain response metadata / usage metadata；无 usage 时使用文本长度进行非固定估算。
+- `build_messages()` 将系统 preset prompt 放在消息序列前部，再追加 message
+  history 和当前用户输入。
+- mock 模型和真实 `ChatOpenAI` 使用同一套 LangChain
+  message 构造结果，mock 不绕过核心逻辑。
+- `stream_chat()` 返回 async generator，先产出多个 `chunk` 事件，最后产出 `done`
+  事件并携带 token 统计。
+- `switch_model()` 只更新模型名，不清空存储中的历史消息；下一轮仍按同一 `session_id`
+  加载上下文。
+- token 统计优先读取 LangChain response metadata / usage
+  metadata；无 usage 时使用文本长度进行非固定估算。
 - 超时错误会按 `max_retries` 重试，超过次数后抛出 `ChatEngineError`。
 
 ## 安全处理
@@ -54,15 +65,16 @@ Step 5 的目标是实现对话引擎核心：ChatEngine、LangChain message his
 
 ## 命令输出摘要
 
-| 命令 | 结果 | 说明 |
-|---|---|---|
+| 命令                                | 结果 | 说明                      |
+| ----------------------------------- | ---- | ------------------------- |
 | `uv run python -m src.main --smoke` | 通过 | 项目骨架 smoke 检查通过。 |
-| `uv run ruff check .` | 通过 | `All checks passed!` |
-| `uv run pytest -q` | 通过 | `48 passed, 1 skipped`。 |
+| `uv run ruff check .`               | 通过 | `All checks passed!`      |
+| `uv run pytest -q`                  | 通过 | `48 passed, 1 skipped`。  |
 
 ## 失败与修复
 
-1. `ruff` 首次发现 `src/core/chat_engine.py` 和 `tests/test_chat_engine.py` 多处行宽超过 100 字符。
+1. `ruff` 首次发现 `src/core/chat_engine.py` 和 `tests/test_chat_engine.py`
+   多处行宽超过 100 字符。
    - 修复：拆分长表达式和测试断言。
    - 结果：通过。
 
@@ -78,9 +90,9 @@ Step 5 的目标是实现对话引擎核心：ChatEngine、LangChain message his
 
 ## 3W1H 说明
 
-| 框架 | 说明 |
-|---|---|
-| What | 本阶段实现 ChatEngine、LangChain message history、mock/真实模型边界、流式输出、token 统计、重试和模型切换。 |
-| Why | 在 TUI 前先固定对话核心，可以保证后续界面只消费稳定的异步流和结构化错误，而不直接接触 LLM 细节。 |
-| Who | 面向后续 TUI 实现者、真实 API 配置者、测试编写者和学习 LangChain Memory 的读者。 |
-| How | 通过 `BaseChatMessageHistory` 适配存储历史，用 `ChatOpenAI.astream`/mock `astream` 统一流式接口，用 pytest 验证默认 mock 可运行且不调用真实 API。 |
+| 框架 | 说明                                                                                                                                              |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What | 本阶段实现 ChatEngine、LangChain message history、mock/真实模型边界、流式输出、token 统计、重试和模型切换。                                       |
+| Why  | 在 TUI 前先固定对话核心，可以保证后续界面只消费稳定的异步流和结构化错误，而不直接接触 LLM 细节。                                                  |
+| Who  | 面向后续 TUI 实现者、真实 API 配置者、测试编写者和学习 LangChain Memory 的读者。                                                                  |
+| How  | 通过 `BaseChatMessageHistory` 适配存储历史，用 `ChatOpenAI.astream`/mock `astream` 统一流式接口，用 pytest 验证默认 mock 可运行且不调用真实 API。 |

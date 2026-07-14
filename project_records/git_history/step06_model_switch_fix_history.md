@@ -2,7 +2,8 @@
 
 ## 阶段说明
 
-本次修复仍属于 Step 6 范围，只修复 `/model <name>` 模型切换未持久化 `Session.model_name` 的风险，不进入 Step 7。
+本次修复仍属于 Step 6 范围，只修复 `/model <name>` 模型切换未持久化 `Session.model_name`
+的风险，不进入 Step 7。
 
 ## 修复提交
 
@@ -85,7 +86,8 @@ step06-tui
 
 ## 范围确认
 
-- 已在 `StorageBackend`、SQLite/File/MySQL 后端、SessionManager 和 TUI `/model` 路径中实现模型切换持久化。
+- 已在 `StorageBackend`、SQLite/File/MySQL 后端、SessionManager 和 TUI `/model`
+  路径中实现模型切换持久化。
 - 已补充存储、manager、TUI 测试。
 - 已更新 Step 6 session log、quality output 和需求追踪矩阵。
 - 未读取或打印 `.env` 完整内容。
@@ -95,4 +97,5 @@ step06-tui
 
 ## Git history 补充提交原因
 
-本文件需要记录修复提交 hash 和 `step06-model-switch-persistence-fix` tag，因此只能在修复提交和 tag 创建后生成。本文件将作为纯记录补充提交提交，以保持工作区干净。
+本文件需要记录修复提交 hash 和 `step06-model-switch-persistence-fix`
+tag，因此只能在修复提交和 tag 创建后生成。本文件将作为纯记录补充提交提交，以保持工作区干净。

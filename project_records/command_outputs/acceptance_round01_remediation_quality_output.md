@@ -53,8 +53,8 @@
 171 项通过，1 项跳过，耗时 8.74 秒
 ```
 
-统计：171 项通过、0 项失败、1 项跳过，未报告警告。唯一跳过项是由
-`RUN_MYSQL_TESTS=true` 控制的真实 MySQL 可选集成测试；未新增非预期跳过项。
+统计：171 项通过、0 项失败、1 项跳过，未报告警告。唯一跳过项是由 `RUN_MYSQL_TESTS=true`
+控制的真实 MySQL 可选集成测试；未新增非预期跳过项。
 
 ### `git diff --check`
 
@@ -62,8 +62,8 @@
 
 ### Git 状态摘要
 
-`git status --ignored` 和 `git status --short --branch` 均退出码 0。整改文件与以下
-三项验收前用户基线改动同时存在：
+`git status --ignored` 和 `git status --short --branch`
+均退出码 0。整改文件与以下三项验收前用户基线改动同时存在：
 
 ```text
  M src/core/model_manager.py
@@ -71,13 +71,12 @@
  M uv.lock
 ```
 
-三项基线改动未被本轮编辑、还原、格式化或暂存。`.env`、缓存、`.venv`、
-`data/`、`logs/` 和 `__pycache__/` 继续被忽略。
+三项基线改动未被本轮编辑、还原、格式化或暂存。`.env`、缓存、`.venv`、 `data/`、`logs/`
+和 `__pycache__/` 继续被忽略。
 
 ## 未执行项及调度说明
 
 - 未调用真实 LLM API：默认验证必须使用 mock/fake，且未获授权使用真实凭据。
 - 未连接真实 MySQL：未提供隔离测试数据库和明确凭据；状态记为“外部环境未验证”。
-- 一次并行质量命令调度脚本因 JavaScript 语法错误而未启动任何命令；重新调度后
-  smoke、Ruff 和全量 pytest 均成功。该调度错误不是项目测试失败。
+- 一次并行质量命令调度脚本因 JavaScript 语法错误而未启动任何命令；重新调度后 smoke、Ruff 和全量 pytest 均成功。该调度错误不是项目测试失败。
 - 输出未包含 `.env`、API Key、密码或其他敏感原文。

@@ -39,7 +39,8 @@ Prepared 59 packages in 27.62s
 Installed 59 packages in 5.02s
 ```
 
-说明：安装过程提示 hardlink 失败并回退到 full copy，这是 Windows/文件系统缓存位置导致的性能提示，不影响依赖安装结果。
+说明：安装过程提示 hardlink 失败并回退到 full
+copy，这是 Windows/文件系统缓存位置导致的性能提示，不影响依赖安装结果。
 
 ## smoke
 

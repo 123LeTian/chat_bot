@@ -40,7 +40,8 @@ uv run pytest -q
 - 搜索结果包含 session title、role、time、content。
 - Markdown 导出包含会话标题、创建时间、使用模型、预设信息、token 统计和完整消息。
 - 统计功能包含 token 总量、消息数量和会话数量。
-- 日志事件覆盖 `user_created`、`user_switched`、`session_created`、`message_saved`、`llm_call_started`、`llm_call_failed`、`export_created`。
+- 日志事件覆盖
+  `user_created`、`user_switched`、`session_created`、`message_saved`、`llm_call_started`、`llm_call_failed`、`export_created`。
 
 ## 安全确认
 
@@ -52,4 +53,5 @@ uv run pytest -q
 
 ## Commit Hash 说明
 
-本文件随 Step 7 功能提交一起生成；最终 commit hash 只能在提交完成后确定，因此以最终交付消息中的 commit hash 为准。
+本文件随 Step 7 功能提交一起生成；最终 commit
+hash 只能在提交完成后确定，因此以最终交付消息中的 commit hash 为准。

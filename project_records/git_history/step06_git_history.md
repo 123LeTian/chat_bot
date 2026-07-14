@@ -2,7 +2,9 @@
 
 ## 阶段说明
 
-Step 6 实现命令行 TUI 菜单与聊天界面、统一 UI 协议、prompt_toolkit 异步输入、rich 表格/Markdown/流式渲染、TUI 逻辑测试和 main 启动接入。不进入 Step 7。
+Step
+6 实现命令行 TUI 菜单与聊天界面、统一 UI 协议、prompt_toolkit 异步输入、rich 表格/Markdown/流式渲染、TUI 逻辑测试和 main 启动接入。不进入 Step
+7。
 
 ## 主提交
 
@@ -35,7 +37,9 @@ uv run pytest -q
 60 passed, 1 skipped
 ```
 
-最终执行时临时设置 `UV_DEFAULT_INDEX=https://pypi.org/simple`，原因是默认镜像在本机仍出现 TLS handshake eof。
+最终执行时临时设置
+`UV_DEFAULT_INDEX=https://pypi.org/simple`，原因是默认镜像在本机仍出现 TLS handshake
+eof。
 
 ## git status --short --branch
 
@@ -95,4 +99,5 @@ step06-tui
 
 ## Git history 补充提交原因
 
-`step06_git_history.md` 需要记录 Step 6 主提交 hash 和 `step06-tui` tag，因此只能在主提交和 tag 创建后生成。本文件将作为纯记录补充提交提交。
+`step06_git_history.md` 需要记录 Step 6 主提交 hash 和 `step06-tui`
+tag，因此只能在主提交和 tag 创建后生成。本文件将作为纯记录补充提交提交。

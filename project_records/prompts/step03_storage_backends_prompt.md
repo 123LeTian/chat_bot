@@ -6,29 +6,29 @@
 
 1. 读取并理解：
 
-   * docs/architecture.md
-   * docs/implementation_plan.md
-   * docs/requirements_traceability_matrix.md
-   * project_records/session_logs/step00_session_log.md
-   * project_records/session_logs/step01_session_log.md
-   * project_records/session_logs/step02_session_log.md
-   * project_records/git_history/step02_matrix_fix_history.md
+   - docs/architecture.md
+   - docs/implementation_plan.md
+   - docs/requirements_traceability_matrix.md
+   - project_records/session_logs/step00_session_log.md
+   - project_records/session_logs/step01_session_log.md
+   - project_records/session_logs/step02_session_log.md
+   - project_records/git_history/step02_matrix_fix_history.md
 
 2. 执行并检查：
 
-   * git status
-   * git log --oneline --decorate --graph --all
-   * git tag
+   - git status
+   - git log --oneline --decorate --graph --all
+   - git tag
 
 3. 确认以下状态：
 
-   * 当前分支是 master。
-   * 工作区干净。
-   * Step 0、Step 1、Step 2 已完成。
-   * 已存在 tag：step00-planning、step00-git-history-record、step01-scaffold、step02-models-storage-contract、step02-matrix-status-fix。
-   * 当前仓库根目录就是 langchain-chat 项目根目录。
-   * 不存在嵌套 langchain-chat/ 目录。
-   * 未跟踪 .env、data/、logs/、数据库文件。
+   - 当前分支是 master。
+   - 工作区干净。
+   - Step 0、Step 1、Step 2 已完成。
+   - 已存在 tag：step00-planning、step00-git-history-record、step01-scaffold、step02-models-storage-contract、step02-matrix-status-fix。
+   - 当前仓库根目录就是 langchain-chat 项目根目录。
+   - 不存在嵌套 langchain-chat/ 目录。
+   - 未跟踪 .env、data/、logs/、数据库文件。
 
 4. 如果上述状态确认无误，请不要停留在汇报检查结果，直接继续执行下面的 Step 3。
 
@@ -40,7 +40,8 @@
 
 8. 不要进入 Step 4。
 
-9. 如果 Step 3 主提交后又出现 step03_git_history.md 需要补充提交的情况，可以像 Step 0 / Step 1 / Step 2 一样追加一个纯记录提交，但必须说明原因，并保持工作区干净。
+9. 如果 Step 3 主提交后又出现 step03_git_history.md 需要补充提交的情况，可以像 Step 0 /
+   Step 1 / Step 2 一样追加一个纯记录提交，但必须说明原因，并保持工作区干净。
 
 现在开始 Step 3：SQLite、File、MySQL 存储后端与初始化脚本。
 
@@ -56,12 +57,12 @@
 
 必须实现文件：
 
-* src/storage/sqlite_backend.py
-* src/storage/file_backend.py
-* src/storage/mysql_backend.py
-* src/storage/factory.py
-* scripts/init_db.py
-* tests/test_storage.py
+- src/storage/sqlite_backend.py
+- src/storage/file_backend.py
+- src/storage/mysql_backend.py
+- src/storage/factory.py
+- scripts/init_db.py
+- tests/test_storage.py
 
 SQLite 要求：
 
@@ -114,29 +115,29 @@ init_db.py 要求：
 
 tests/test_storage.py 至少覆盖：
 
-* SQLite initialize
-* 创建用户
-* 用户名唯一校验
-* 创建系统预设和用户预设
-* 创建会话
-* 添加消息
-* list_messages
-* search_messages 当前用户隔离
-* rename_session
-* update_session_tokens
-* delete_session 级联删除消息
-* delete_user 级联删除数据
-* FileBackend 基础 create/list/add/search
-* StorageFactory 根据 sqlite/file/mysql 返回正确后端
-* MySQLBackend 默认可 import 和构造，但不连接真实数据库
+- SQLite initialize
+- 创建用户
+- 用户名唯一校验
+- 创建系统预设和用户预设
+- 创建会话
+- 添加消息
+- list_messages
+- search_messages 当前用户隔离
+- rename_session
+- update_session_tokens
+- delete_session 级联删除消息
+- delete_user 级联删除数据
+- FileBackend 基础 create/list/add/search
+- StorageFactory 根据 sqlite/file/mysql 返回正确后端
+- MySQLBackend 默认可 import 和构造，但不连接真实数据库
 
 质量要求：
 
-* 所有数据库操作必须参数化，禁止 SQL 注入。
-* 异步方法必须 await。
-* 错误处理要清晰，不要裸 except。
-* 代码有必要中文注释。
-* ruff 和 pytest 必须通过。
+- 所有数据库操作必须参数化，禁止 SQL 注入。
+- 异步方法必须 await。
+- 错误处理要清晰，不要裸 except。
+- 代码有必要中文注释。
+- ruff 和 pytest 必须通过。
 
 记录要求：
 
@@ -146,10 +147,10 @@ tests/test_storage.py 至少覆盖：
 4. 更新 docs/requirements_traceability_matrix.md。
 5. 执行：
 
-   * uv run python scripts/init_db.py
-   * uv run python -m src.main --smoke
-   * uv run ruff check .
-   * uv run pytest -q
+   - uv run python scripts/init_db.py
+   - uv run python -m src.main --smoke
+   - uv run ruff check .
+   - uv run pytest -q
 
 6. git add .
 7. git commit -m "feat: implement async storage backends"
@@ -158,27 +159,27 @@ tests/test_storage.py 至少覆盖：
 
 限制：
 
-* 不要把 MySQLBackend 做成空壳。
-* 不要默认要求本地必须有 MySQL。
-* 不要硬编码数据库密码。
-* 不要提交 data/ 中的运行数据。
-* 不要提交 .env、data、logs、数据库文件。
-* 不要新建嵌套 langchain-chat/ 文件夹。
-* 不要进入 Step 4。
-* 完成前必须逐条自检本 Prompt 中所有 bullet。
+- 不要把 MySQLBackend 做成空壳。
+- 不要默认要求本地必须有 MySQL。
+- 不要硬编码数据库密码。
+- 不要提交 data/ 中的运行数据。
+- 不要提交 .env、data、logs、数据库文件。
+- 不要新建嵌套 langchain-chat/ 文件夹。
+- 不要进入 Step 4。
+- 完成前必须逐条自检本 Prompt 中所有 bullet。
 
 完成后输出：
 
-* 状态恢复检查结果
-* 完成摘要
-* 修改/新增文件列表
-* 测试结果
-* commit hash
-* tag
-* 是否有 Git history 记录补充提交
-* 当前 git status
-* 已知风险
-* “请人工确认后再发送 Step 4 Prompt”
+- 状态恢复检查结果
+- 完成摘要
+- 修改/新增文件列表
+- 测试结果
+- commit hash
+- tag
+- 是否有 Git history 记录补充提交
+- 当前 git status
+- 已知风险
+- “请人工确认后再发送 Step 4 Prompt”
 
 ## 追加确认
 
@@ -186,7 +187,8 @@ tests/test_storage.py 至少覆盖：
 
 `C:\Users\liuzihao\Desktop\project1\langchain-chat`
 
-要求只删除这个空目录，不删除仓库根目录，不删除任何已跟踪文件，不修改 Step 0 / Step 1 / Step 2 的内容。删除后重新执行：
+要求只删除这个空目录，不删除仓库根目录，不删除任何已跟踪文件，不修改 Step 0 / Step 1 /
+Step 2 的内容。删除后重新执行：
 
 ```bash
 git status --short --branch

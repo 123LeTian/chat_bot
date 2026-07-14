@@ -1,9 +1,11 @@
 当前 Step 8 已完成人工确认，现在继续执行 Step 9。
 
 当前 Git 状态：
+
 - 当前分支：master
 - 工作区干净
-- Step 0 / Step 1 / Step 2 / Step 3 / Step 4 / Step 5 / Step 6 / Step 7 / Step 8 均已完成
+- Step 0 / Step 1 / Step 2 / Step 3 / Step 4 / Step 5 / Step 6 / Step 7 / Step
+  8 均已完成
 - Step 8 主提交：15743bcbc526b6eb7cac6ca6651cacfc4a44507c
 - Step 8 tag：step08-future-interfaces
 - Step 8 Git history 补充提交：312e11f7691f5511318730e6284f0b56bc9e44d7
@@ -11,6 +13,7 @@
 - .env、data/、logs、数据库文件未被 Git 跟踪
 
 安全要求：
+
 1. 不要读取或打印 .env 的完整内容。
 2. 不要把 API_KEY 写入日志、README、project_records、测试输出或 Git。
 3. 不要提交 .env。
@@ -22,6 +25,7 @@
 9. 不要引入新的大型依赖或无关依赖。
 
 重要执行要求：
+
 1. 请不要重新 git init。
 2. 请不要重做 Step 0-Step 8。
 3. 请不要进入 Step 10。
@@ -31,11 +35,13 @@
 7. 如果发现 Medium / Low 问题，可以记录风险，不要大规模重构。
 8. 不要删除测试来让测试通过。
 9. 不要调用真实 API。
-10. 如果 Step 9 主提交后又出现 step09_git_history.md 需要补充提交的情况，可以像前几步一样追加一个纯记录提交，但必须说明原因，并保持工作区干净。
+10. 如果 Step
+    9 主提交后又出现 step09_git_history.md 需要补充提交的情况，可以像前几步一样追加一个纯记录提交，但必须说明原因，并保持工作区干净。
 
 现在开始 Step 9：集成测试、代码审查、安全审查、文档完善。
 
 本阶段目标：
+
 1. 从需求说明文档角度做完整验收。
 2. 增加集成测试。
 3. 做安全审查。
@@ -46,6 +52,7 @@
 8. 每次修复都要有明确记录。
 
 必须创建或更新：
+
 - tests/test_integration_flow.py
 - docs/requirements_traceability_matrix.md
 - README.md
@@ -109,10 +116,12 @@
 
 8. 日志：
    - JSON log 可解析
-   - user_created / session_created / message_saved / llm_call_started / llm_call_failed / export_created 等事件至少有测试覆盖或审查说明
+   - user_created / session_created / message_saved / llm_call_started / llm_call_failed
+     / export_created 等事件至少有测试覆盖或审查说明
    - 日志不包含 API_KEY / MYSQL_PASSWORD
 
 安全审查必须检查并修复：
+
 - 是否硬编码 API Key
 - 是否提交 .env
 - 是否提交 data/sqlite/*.db
@@ -131,6 +140,7 @@
 - .gitignore 是否正确保护运行期数据和敏感文件
 
 代码审查必须检查：
+
 - 分层是否清晰
 - core 是否不依赖 UI
 - storage 是否不依赖 TUI
@@ -149,6 +159,7 @@
 - pytest 是否通过
 
 反幻觉检查必须检查：
+
 - 需求矩阵中标记 Implemented 的条目是否真的有代码文件支撑
 - 标记 Tested 的条目是否真的有测试文件支撑
 - README 中的运行命令是否真实可执行
@@ -162,6 +173,7 @@
 - 不能把 WebUI、多模态、语音、真实 Tool Calling 写成已完整实现
 
 README 必须包含：
+
 - 项目简介
 - 功能清单
 - 技术栈
@@ -185,6 +197,7 @@ README 必须包含：
 - MySQL 真实连接测试需要 RUN_MYSQL_TESTS=true 的说明
 
 需求矩阵要求：
+
 - 所有 A-H 条目必须有状态。
 - 已完成的必须写对应文件和测试。
 - 预留接口必须写清楚是 Interface Reserved / Stub Tested。
@@ -197,6 +210,7 @@ README 必须包含：
 - H1/H3/H4/H5 必须明确不是完整实现。
 
 执行命令：
+
 - uv run python -m src.main --smoke
 - uv run ruff check .
 - uv run pytest -q
@@ -204,6 +218,7 @@ README 必须包含：
 - git status --short --branch
 
 记录要求：
+
 1. 保存本 Prompt 到 project_records/prompts/step09_review_acceptance_prompt.md。
 2. 写 project_records/session_logs/step09_session_log.md。
 3. 写 project_records/command_outputs/step09_quality_output.md。
@@ -229,6 +244,7 @@ README 必须包含：
     - 在最终输出中说明补充原因。
 
 如果发现问题：
+
 - 先记录问题。
 - 再修复。
 - 再重新运行 smoke/ruff/pytest。
@@ -237,6 +253,7 @@ README 必须包含：
 - 同一问题最多尝试两次，仍失败则停止并输出人工介入建议。
 
 限制：
+
 - 不要进入 Step 10。
 - 不要引入新功能替代修复。
 - 不要把未实现功能说成已实现。
@@ -247,6 +264,7 @@ README 必须包含：
 - 完成前必须逐条自检本 Prompt 中所有 bullet。
 
 完成后输出：
+
 - 最终验收摘要
 - 修改/新增文件列表
 - review reports 列表

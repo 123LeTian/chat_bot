@@ -2,7 +2,9 @@
 
 ## 阶段说明
 
-Step 5 实现 ChatEngine、LangChain Memory/message history、astream、mock、token 统计、超时重试和模型切换，不进入 Step 6，不实现 TUI，不调用真实 API。
+Step 5 实现 ChatEngine、LangChain Memory/message
+history、astream、mock、token 统计、超时重试和模型切换，不进入 Step
+6，不实现 TUI，不调用真实 API。
 
 ## 主提交
 
@@ -78,7 +80,8 @@ step05-chat-engine
 ## 范围确认
 
 - 已实现 `src/core/chat_engine.py`。
-- 已实现 `ChatEngineConfig`、`ChatEngine`、`ChatEngineError`、`MockChatModel`、`SessionChatMessageHistory`。
+- 已实现
+  `ChatEngineConfig`、`ChatEngine`、`ChatEngineError`、`MockChatModel`、`SessionChatMessageHistory`。
 - 已补充 `tests/test_chat_engine.py`。
 - 已更新 `docs/architecture.md` 的 Memory 设计说明。
 - 已更新需求追踪矩阵。
@@ -91,4 +94,5 @@ step05-chat-engine
 
 ## Git history 补充提交原因
 
-`step05_git_history.md` 需要记录 Step 5 主提交 hash 和 tag，因此只能在主提交和 `step05-chat-engine` tag 创建后生成。本文件将作为纯记录补充提交提交。
+`step05_git_history.md` 需要记录 Step 5 主提交 hash 和 tag，因此只能在主提交和
+`step05-chat-engine` tag 创建后生成。本文件将作为纯记录补充提交提交。

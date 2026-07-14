@@ -24,9 +24,12 @@
 - Hash：`83b06eeea1b1701a8111409186efae978094b06c`。
 - 提交信息：`fix: complete third-round requirements acceptance`。
 - 变更统计：13 个文件，374 行新增，45 行删除。
-- 内容：Python 3.10 `StrEnum` 兼容层、完整 Pydantic Settings 配置树、供应商流式 Token usage、测试、需求追踪矩阵及四份第三轮检验记录。
+- 内容：Python 3.10 `StrEnum` 兼容层、完整 Pydantic Settings 配置树、供应商流式 Token
+  usage、测试、需求追踪矩阵及四份第三轮检验记录。
 
-主提交暂存清单不包含 `src/core/model_manager.py`、`tests/test_model_manager.py`、`uv.lock`、外部报告或 `.env`。提交前 `git diff --cached --check` 通过。
+主提交暂存清单不包含
+`src/core/model_manager.py`、`tests/test_model_manager.py`、`uv.lock`、外部报告或
+`.env`。提交前 `git diff --cached --check` 通过。
 
 ## 第三轮 Tag
 
@@ -50,8 +53,10 @@ Tag 指向第三轮主提交，不指向本 Git history 补充提交，后续不
 
 ## 发布边界
 
-第三轮需求实现验收通过。`acceptance-production-integration-v1` 未创建，因为曾公开的生产相关凭据尚未轮换；需求完成 Tag 与生产安全 Tag 保持分离。
+第三轮需求实现验收通过。`acceptance-production-integration-v1`
+未创建，因为曾公开的生产相关凭据尚未轮换；需求完成 Tag 与生产安全 Tag 保持分离。
 
 ## Git history 补充提交
 
-本文件以独立提交 `docs: record third-round acceptance git history` 保存。该提交的自身 Hash 在最终交付中报告，不在文件内部循环嵌入。
+本文件以独立提交 `docs: record third-round acceptance git history`
+保存。该提交的自身 Hash 在最终交付中报告，不在文件内部循环嵌入。

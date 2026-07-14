@@ -2,7 +2,9 @@
 
 ## Stage Goal
 
-Step 9 performs integration testing, code review, security review, anti-hallucination review, documentation updates, final acceptance reporting, and necessary defect fixes. It does not enter Step 10.
+Step 9 performs integration testing, code review, security review, anti-hallucination
+review, documentation updates, final acceptance reporting, and necessary defect fixes.
+It does not enter Step 10.
 
 ## Starting Context
 
@@ -17,8 +19,10 @@ Step 9 performs integration testing, code review, security review, anti-hallucin
 
 - Supplemented the review basis after the Step 9 correction:
   - Located and read the original requirements document: `docs/需求说明文档.md`.
-  - Rechecked Step 9 acceptance against `docs/需求说明文档.md` and `docs/requirements_traceability_matrix.md`.
-  - Confirmed the checked scope includes A1-A5, B1-B4, C1-C7, D1-D4, E1-E2, F1-F2, G1-G3, and H1-H5.
+  - Rechecked Step 9 acceptance against `docs/需求说明文档.md` and
+    `docs/requirements_traceability_matrix.md`.
+  - Confirmed the checked scope includes A1-A5, B1-B4, C1-C7, D1-D4, E1-E2, F1-F2,
+    G1-G3, and H1-H5.
   - Confirmed H1/H3/H4/H5 remain interface reservations and H2 remains mock/stub tested.
 - Added `tests/test_integration_flow.py`:
   - mock end-to-end user/preset/session/chat/search/export/logging flow
@@ -40,20 +44,22 @@ Step 9 performs integration testing, code review, security review, anti-hallucin
   - `project_records/review_reports/code_review.md`
   - `project_records/review_reports/final_acceptance_report.md`
   - `project_records/review_reports/anti_hallucination_check.md`
-- Saved the Step 9 prompt to `project_records/prompts/step09_review_acceptance_prompt.md`.
+- Saved the Step 9 prompt to
+  `project_records/prompts/step09_review_acceptance_prompt.md`.
 
 ## Issues Found and Fixed
 
-| Issue | Severity | Fix |
-|---|---|---|
-| `ChatEngineConfig.from_mapping()` loaded `.env` directly instead of relying on `ConfigManager`. | Medium | Removed direct `load_dotenv()` call. |
-| `scripts/init_db.py` used local YAML and `.env` loading instead of `ConfigManager`. | Medium | Replaced local config loader with `ConfigManager(PROJECT_ROOT).load()`. |
-| README still described an early scaffold state. | Documentation | Rewrote README to current Step 9 state. |
-| Requirements matrix had stale G2/G3/H statuses. | Documentation | Rewrote matrix with current implementation/test evidence. |
+| Issue                                                                                           | Severity      | Fix                                                                     |
+| ----------------------------------------------------------------------------------------------- | ------------- | ----------------------------------------------------------------------- |
+| `ChatEngineConfig.from_mapping()` loaded `.env` directly instead of relying on `ConfigManager`. | Medium        | Removed direct `load_dotenv()` call.                                    |
+| `scripts/init_db.py` used local YAML and `.env` loading instead of `ConfigManager`.             | Medium        | Replaced local config loader with `ConfigManager(PROJECT_ROOT).load()`. |
+| README still described an early scaffold state.                                                 | Documentation | Rewrote README to current Step 9 state.                                 |
+| Requirements matrix had stale G2/G3/H statuses.                                                 | Documentation | Rewrote matrix with current implementation/test evidence.               |
 
 ## Quality Results
 
-Final commands were run with temporary `UV_DEFAULT_INDEX=https://pypi.org/simple` because previous steps consistently observed TLS EOF from the default mirror.
+Final commands were run with temporary `UV_DEFAULT_INDEX=https://pypi.org/simple`
+because previous steps consistently observed TLS EOF from the default mirror.
 
 ```text
 uv run python -m src.main --smoke
@@ -77,12 +83,12 @@ uv run pytest -q
 
 ## 3W1H
 
-| Framework | Description |
-|---|---|
-| What | Step 9 validates the project with integration tests, reviews, security checks, documentation updates, and targeted fixes. |
-| Why | Before Gitee submission preparation, the project needs evidence that implementation, tests, docs, and security claims match. |
-| Who | Maintainers, reviewers, learners, and future Step 10 release preparers. |
-| How | Add mock-safe integration coverage, run quality commands, audit files and boundaries, document findings, and commit tagged results. |
+| Framework | Description                                                                                                                         |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| What      | Step 9 validates the project with integration tests, reviews, security checks, documentation updates, and targeted fixes.           |
+| Why       | Before Gitee submission preparation, the project needs evidence that implementation, tests, docs, and security claims match.        |
+| Who       | Maintainers, reviewers, learners, and future Step 10 release preparers.                                                             |
+| How       | Add mock-safe integration coverage, run quality commands, audit files and boundaries, document findings, and commit tagged results. |
 
 ## Next Step
 

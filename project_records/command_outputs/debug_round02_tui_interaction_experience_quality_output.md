@@ -8,9 +8,10 @@
 
 ## Final gate
 
-- `uv run python -m src.main --smoke` — exit 0; `Smoke check passed: project scaffold is ready.`
+- `uv run python -m src.main --smoke` — exit 0;
+  `Smoke check passed: project scaffold is ready.`
 - `uv run ruff check .` — exit 0; all checks passed.
 - `uv run pytest -q` — exit 0; 111 passed, 1 skipped in 7.57s.
 
-All default tests used mock/fake paths. No real model connection test was executed. The pre-existing `uv.lock` diff remained excluded.
-
+All default tests used mock/fake paths. No real model connection test was executed. The
+pre-existing `uv.lock` diff remained excluded.

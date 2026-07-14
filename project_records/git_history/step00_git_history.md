@@ -19,7 +19,8 @@ nothing added to commit but untracked files present (use "git add" to track)
 
 ### 首次提交失败原因与修复
 
-首次执行 `git commit -m "docs: analyze requirements and define architecture plan"` 失败，原因是当前仓库没有 Git 作者身份：
+首次执行 `git commit -m "docs: analyze requirements and define architecture plan"`
+失败，原因是当前仓库没有 Git 作者身份：
 
 ```text
 Author identity unknown
@@ -85,4 +86,5 @@ step00-planning
 
 ## 记录说明
 
-本文件按 Step 00 要求在 commit 和 tag 完成后生成，因此可以记录真实 commit hash、tag 和 git log 输出。
+本文件按 Step 00 要求在 commit 和 tag 完成后生成，因此可以记录真实 commit
+hash、tag 和 git log 输出。

@@ -12,7 +12,6 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 def test_core_directories_exist() -> None:
     required_dirs = [
         "config",
-        "data/sqlite",
         "src/core",
         "src/models",
         "src/storage",
@@ -27,6 +26,8 @@ def test_core_directories_exist() -> None:
 
     for directory in required_dirs:
         assert (PROJECT_ROOT / directory).is_dir(), directory
+
+    assert "data/sqlite" not in main_module.REQUIRED_DIRECTORIES
 
 
 def test_core_config_files_exist() -> None:

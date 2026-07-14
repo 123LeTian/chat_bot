@@ -7,8 +7,8 @@
 - 开始 HEAD：`b1e83b914e30643b4216ee606548d04e1eef2770`。
 - 最近提交：`b1e83b9 docs: record first-round remediation git history`。
 - 第一轮整改主提交：`507878831a4ada79a94be45125918fce5ef2c242`。
-- 第一轮整改 tag：`acceptance-round01-remediation-v1`，类型为 annotated tag，准确
-  指向 `507878831a4ada79a94be45125918fce5ef2c242`。
+- 第一轮整改 tag：`acceptance-round01-remediation-v1`，类型为 annotated tag，准确指向
+  `507878831a4ada79a94be45125918fce5ef2c242`。
 
 复验前已有用户未提交改动：
 
@@ -61,8 +61,7 @@
 - 文件：仅本文件。
 - 最终 hash 在提交完成后通过 `git rev-parse HEAD` 获取并在最终交付说明中报告。
 
-提交不能在自身内容中稳定嵌入自身 hash，因为写入该 hash 会改变提交内容并产生新的
-hash；因此不得伪造该值。
+提交不能在自身内容中稳定嵌入自身 hash，因为写入该 hash 会改变提交内容并产生新的 hash；因此不得伪造该值。
 
 ## 最终状态
 
@@ -75,11 +74,11 @@ hash；因此不得伪造该值。
  M uv.lock
 ```
 
-Git history 补充提交后应并将再次验证为相同状态。工作区不是干净状态；三项修改
-均为本轮开始前的用户基线改动，本轮没有产品、测试、配置或文档改动。
+Git
+history 补充提交后应并将再次验证为相同状态。工作区不是干净状态；三项修改均为本轮开始前的用户基线改动，本轮没有产品、测试、配置或文档改动。
 
 ## 单独提交原因
 
-必须先完成第二轮主验收提交和 annotated tag，才能记录稳定的主提交 hash、文件
-列表、tag 类型和指向。因此 Git history 文件需要后置并单独提交，tag 继续标识第
-二轮验收报告快照。
+必须先完成第二轮主验收提交和 annotated
+tag，才能记录稳定的主提交 hash、文件列表、tag 类型和指向。因此 Git
+history 文件需要后置并单独提交，tag 继续标识第二轮验收报告快照。

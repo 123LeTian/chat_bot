@@ -2,7 +2,8 @@
 
 ## 修正目的
 
-修正 `docs/requirements_traceability_matrix.md` 中的状态表达，避免将 Step 2 的“数据模型/存储契约基础已测试”误读为“完整业务功能已测试”。
+修正 `docs/requirements_traceability_matrix.md` 中的状态表达，避免将 Step
+2 的“数据模型/存储契约基础已测试”误读为“完整业务功能已测试”。
 
 ## commit message
 

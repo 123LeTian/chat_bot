@@ -2,7 +2,9 @@
 
 ## 审计纠正
 
-`b108b43` / `debug-round03-second-test-fixes` 不得作为 Debug 03 最终验收实现。该 tag 创建后的人工验收发现，Prompt 中已有的多项要求在代码中缺失或未完成。仓库保留原 tag 不变以便追溯。后续合并纠正提交包含交互和预设管理修复，`debug-round03-second-test-fixes-v2` 标记纠正后的验收候选版本。
+`b108b43` / `debug-round03-second-test-fixes` 不得作为 Debug
+03 最终验收实现。该 tag 创建后的人工验收发现，Prompt 中已有的多项要求在代码中缺失或未完成。仓库保留原 tag 不变以便追溯。后续合并纠正提交包含交互和预设管理修复，`debug-round03-second-test-fixes-v2`
+标记纠正后的验收候选版本。
 
 Git 历史不会被改写为“所有纠正工作一次完成”，以确保记录真实。
 

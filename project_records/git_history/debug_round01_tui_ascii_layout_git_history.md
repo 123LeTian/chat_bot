@@ -13,11 +13,13 @@
 - Main commit: `10b190f feat: apply ascii horizontal tui layout`
 - Tag: `debug-round01-tui-ascii-layout`
 - Tag target: the main feature commit `10b190f`
-- Metadata supplement: required because the main commit hash did not exist when this record was first committed; the supplement contains only this Git History file.
+- Metadata supplement: required because the main commit hash did not exist when this
+  record was first committed; the supplement contains only this Git History file.
 
 ## Files in the main commit
 
-- TUI: `src/ui/tui/__init__.py`, `app.py`, `chat_view.py`, `menu_view.py`, `widgets.py`, `commands.py`, `router.py`, `screens.py`
+- TUI: `src/ui/tui/__init__.py`, `app.py`, `chat_view.py`, `menu_view.py`, `widgets.py`,
+  `commands.py`, `router.py`, `screens.py`
 - Tests: `tests/test_tui_logic.py`
 - Documentation: `docs/requirements_traceability_matrix.md`
 - Records: Debug Round 01 prompt, session log, quality output, and this Git History file
@@ -37,4 +39,5 @@ uv run pytest -q
 
 ## Status after main commit
 
-The only expected change before the supplemental record commit was this Git History metadata update. Final status is verified after the supplemental commit.
+The only expected change before the supplemental record commit was this Git History
+metadata update. Final status is verified after the supplemental commit.

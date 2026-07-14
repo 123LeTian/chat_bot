@@ -2,7 +2,11 @@
 
 ## Supplement Reason
 
-`project_records/git_history/step08_git_history.md` must record the final Step 8 feature commit hash and `step08-future-interfaces` tag. Those values did not exist until after the Step 8 feature commit and tag were created, so this file is written as a metadata-only supplemental record commit. No business code, tests, `.env`, `data/`, `logs/`, or database files are changed in this supplemental commit.
+`project_records/git_history/step08_git_history.md` must record the final Step 8 feature
+commit hash and `step08-future-interfaces` tag. Those values did not exist until after
+the Step 8 feature commit and tag were created, so this file is written as a
+metadata-only supplemental record commit. No business code, tests, `.env`, `data/`,
+`logs/`, or database files are changed in this supplemental commit.
 
 ## Step 8 Feature Commit
 

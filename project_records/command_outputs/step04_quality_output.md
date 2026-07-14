@@ -9,20 +9,22 @@
 
 ## 命令输出摘要
 
-| 命令 | 结果 | 输出摘要 |
-|---|---|---|
+| 命令                                | 结果 | 输出摘要                                         |
+| ----------------------------------- | ---- | ------------------------------------------------ |
 | `uv run python -m src.main --smoke` | 通过 | `Smoke check passed: project scaffold is ready.` |
-| `uv run ruff check .` | 通过 | `All checks passed!` |
-| `uv run pytest -q` | 通过 | `40 passed, 1 skipped` |
+| `uv run ruff check .`               | 通过 | `All checks passed!`                             |
+| `uv run pytest -q`                  | 通过 | `40 passed, 1 skipped`                           |
 
 ## 过程中的问题与修复
 
-1. 首次运行 `ruff` 发现 `src/core/__init__.py` 存在旧占位 docstring 导致 `E402`，并发现 `src/core/preset_manager.py` 一处行宽超过限制。
+1. 首次运行 `ruff` 发现 `src/core/__init__.py` 存在旧占位 docstring 导致 `E402`，并发现
+   `src/core/preset_manager.py` 一处行宽超过限制。
    - 修复：整理 `src/core/__init__.py` 为单一模块 docstring，并拆分长行。
    - 结果：`ruff check .` 通过。
 
 2. 首次运行 `pytest` 时，Markdown 导出测试误以为文件名使用创建会话时的标题。
-   - 原因：Step 4 要求首轮用户消息后自动标题，保存用户消息后会话标题应更新为首条用户消息前 30 字符。
+   - 原因：Step
+     4 要求首轮用户消息后自动标题，保存用户消息后会话标题应更新为首条用户消息前 30 字符。
    - 修复：测试改为断言自动标题后的文件名和 Markdown 正文。
    - 结果：`pytest -q` 通过。
 

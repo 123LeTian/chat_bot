@@ -2,9 +2,13 @@
 
 ## Supplement Reason
 
-`project_records/git_history/step07_git_history.md` was created inside the Step 7 main feature commit, so it could not record the final Step 7 commit hash and tag before that commit existed. This supplemental metadata-only commit records the completed Step 7 commit and tag, keeping the Git history records consistent with Step 0-Step 6.
+`project_records/git_history/step07_git_history.md` was created inside the Step 7 main
+feature commit, so it could not record the final Step 7 commit hash and tag before that
+commit existed. This supplemental metadata-only commit records the completed Step 7
+commit and tag, keeping the Git history records consistent with Step 0-Step 6.
 
-No business code, tests, `.env`, `data/`, `logs/`, or database files were changed for this supplemental record.
+No business code, tests, `.env`, `data/`, `logs/`, or database files were changed for
+this supplemental record.
 
 ## Step 7 Main Commit
 

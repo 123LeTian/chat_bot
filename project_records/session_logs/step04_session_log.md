@@ -2,7 +2,8 @@
 
 ## 本阶段目标
 
-Step 4 的目标是实现用户管理、预设管理和会话管理三类业务 manager，不进入 Step 5，不实现 ChatEngine，不调用真实 API。
+Step 4 的目标是实现用户管理、预设管理和会话管理三类业务 manager，不进入 Step
+5，不实现 ChatEngine，不调用真实 API。
 
 ## 起点确认
 
@@ -52,7 +53,8 @@ Step 4 的目标是实现用户管理、预设管理和会话管理三类业务 
   - `tests/test_user_manager.py`
   - `tests/test_preset_manager.py`
   - `tests/test_session_manager.py`
-- 更新 `docs/requirements_traceability_matrix.md`，将 Step 4 覆盖的 manager 层能力标记为 `Manager Tested`，ChatEngine、TUI 和未来能力保持后续状态。
+- 更新 `docs/requirements_traceability_matrix.md`，将 Step 4 覆盖的 manager 层能力标记为
+  `Manager Tested`，ChatEngine、TUI 和未来能力保持后续状态。
 - 写入 `project_records/command_outputs/step04_quality_output.md`。
 
 ## 关键设计决策
@@ -62,19 +64,21 @@ Step 4 的目标是实现用户管理、预设管理和会话管理三类业务 
 - 当前用户状态在 manager 内存中维护，真实数据始终由 `StorageBackend` 持久化。
 - 资源访问前先检查当前用户和资源归属，防止跨用户读取或修改。
 - Markdown 导出使用 `asyncio.to_thread` 包装文件写入，避免在 async 路径中直接做阻塞 IO。
-- C6 在 manager 层提供可被 Step 5 ChatEngine 调用的保存顺序：用户消息先保存，AI 流结束后保存；AI 失败不回滚用户消息。
+- C6 在 manager 层提供可被 Step 5
+  ChatEngine 调用的保存顺序：用户消息先保存，AI 流结束后保存；AI 失败不回滚用户消息。
 
 ## 命令输出摘要
 
-| 命令 | 结果 | 说明 |
-|---|---|---|
+| 命令                                | 结果 | 说明                      |
+| ----------------------------------- | ---- | ------------------------- |
 | `uv run python -m src.main --smoke` | 通过 | 项目骨架 smoke 检查通过。 |
-| `uv run ruff check .` | 通过 | `All checks passed!` |
-| `uv run pytest -q` | 通过 | `40 passed, 1 skipped`。 |
+| `uv run ruff check .`               | 通过 | `All checks passed!`      |
+| `uv run pytest -q`                  | 通过 | `40 passed, 1 skipped`。  |
 
 ## 失败与修复
 
-1. `ruff` 首次发现 `src/core/__init__.py` 存在旧占位 docstring 后继续 import，触发 `E402`。
+1. `ruff` 首次发现 `src/core/__init__.py` 存在旧占位 docstring 后继续 import，触发
+   `E402`。
    - 修复：整理为单一模块 docstring。
    - 结果：通过。
 
@@ -97,9 +101,9 @@ Step 4 的目标是实现用户管理、预设管理和会话管理三类业务 
 
 ## 3W1H 说明
 
-| 框架 | 说明 |
-|---|---|
-| What | 本阶段实现用户、预设、会话三个 manager，覆盖业务层对存储层的主要调用路径。 |
-| Why | 在 ChatEngine 和 TUI 之前先固定 manager 行为，可以让后续聊天调用、界面交互和导出搜索都复用同一套用户隔离、删除确认和持久化策略。 |
-| Who | 面向后续 ChatEngine/TUI 实现者、测试编写者和学习分层架构的读者。 |
-| How | 通过异步 StorageBackend、Pydantic 模型、显式确认参数、所有权检查、异步文件写入和 pytest 覆盖来实现可验证的业务管理层。 |
+| 框架 | 说明                                                                                                                             |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------- |
+| What | 本阶段实现用户、预设、会话三个 manager，覆盖业务层对存储层的主要调用路径。                                                       |
+| Why  | 在 ChatEngine 和 TUI 之前先固定 manager 行为，可以让后续聊天调用、界面交互和导出搜索都复用同一套用户隔离、删除确认和持久化策略。 |
+| Who  | 面向后续 ChatEngine/TUI 实现者、测试编写者和学习分层架构的读者。                                                                 |
+| How  | 通过异步 StorageBackend、Pydantic 模型、显式确认参数、所有权检查、异步文件写入和 pytest 覆盖来实现可验证的业务管理层。           |

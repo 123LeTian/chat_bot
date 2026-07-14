@@ -1,6 +1,7 @@
 # 第二轮需求验收复验 Prompt
 
-现在对当前 `langchain-chat` 项目执行第二轮独立验收复验，确认第一轮整改后是否满足需求说明文档，并形成可复验、可追踪的最终结论。
+现在对当前 `langchain-chat`
+项目执行第二轮独立验收复验，确认第一轮整改后是否满足需求说明文档，并形成可复验、可追踪的最终结论。
 
 ## 验收依据
 
@@ -11,7 +12,8 @@
 - 整改主提交：`507878831a4ada79a94be45125918fce5ef2c242`
 - 整改 tag：`acceptance-round01-remediation-v1`
 
-第一轮整改后的参考结果为：日志专项测试 7 项通过，Smoke 通过，Ruff 通过，全量 Pytest `171 passed, 1 skipped`。这些只是参考数据，本轮必须重新执行验证，不得直接沿用结论。
+第一轮整改后的参考结果为：日志专项测试 7 项通过，Smoke 通过，Ruff 通过，全量 Pytest
+`171 passed, 1 skipped`。这些只是参考数据，本轮必须重新执行验证，不得直接沿用结论。
 
 ## 本轮目标
 
@@ -126,7 +128,8 @@ H 类判定：
 记录：
 
 - 当前日期、分支、HEAD、最近提交和相关 tag。
-- 第一轮整改 tag 是否为 annotated tag，是否准确指向 `507878831a4ada79a94be45125918fce5ef2c242`。
+- 第一轮整改 tag 是否为 annotated tag，是否准确指向
+  `507878831a4ada79a94be45125918fce5ef2c242`。
 - 当前工作区和开始前已有改动。
 - Python、uv 和需求指定依赖版本。
 - `.env`、运行数据、日志、数据库和导出文件是否被正确忽略且未被 Git 跟踪。
@@ -193,7 +196,8 @@ git status --short --branch
 
 - 代码、mock 和本地契约测试通过，只能证明本地实现符合预期。
 - 未真实调用 LLM 时，认证、网络、限流、真实流式分块和 Token 元数据标记为“外部集成未验证”。
-- 未设置 `RUN_MYSQL_TESTS=true` 且未提供隔离环境时，真实 MySQL 建表、CRUD、隔离、级联、事务和资源关闭标记为“外部集成未验证”。
+- 未设置 `RUN_MYSQL_TESTS=true`
+  且未提供隔离环境时，真实 MySQL 建表、CRUD、隔离、级联、事务和资源关闭标记为“外部集成未验证”。
 - 外部未验证不应伪造成失败，也不能写成完全通过。
 - 报告必须明确它是否影响“本地 v1.1 验收”与“生产部署验收”。
 
@@ -219,7 +223,7 @@ git status --short --branch
 追踪矩阵格式：
 
 | 编号 | 需求摘要 | 实现证据 | 本轮测试/验证 | 状态 | 缺口或限制 |
-|---|---|---|---|---|---|
+| ---- | -------- | -------- | ------------- | ---- | ---------- |
 
 结论规则：
 
@@ -231,7 +235,8 @@ git status --short --branch
 
 Session log 记录：基线、检查文件、判断依据、命令、结果、失败、阻塞、结论和 Git 操作。
 
-Quality output 保存：Smoke、日志专项、Ruff、全量 Pytest、`git diff --check`、Git 状态的完整关键输出和退出码。任何敏感内容必须脱敏。
+Quality
+output 保存：Smoke、日志专项、Ruff、全量 Pytest、`git diff --check`、Git 状态的完整关键输出和退出码。任何敏感内容必须脱敏。
 
 不得编造时间、测试结果、人工确认或外部验证结果。
 
@@ -251,7 +256,8 @@ Quality output 保存：Smoke、日志专项、Ruff、全量 Pytest、`git diff 
 6. Tag message：`Second-round acceptance review`。
 7. Tag 必须指向第二轮验收主提交。
 8. 主提交后创建 `project_records/git_history/acceptance_round02_git_history.md`。
-9. 只暂存 Git history 文件，补充提交：`docs: record second-round acceptance git history`。
+9. 只暂存 Git
+   history 文件，补充提交：`docs: record second-round acceptance git history`。
 10. 不要移动 tag；记录主提交、补充提交、tag 指向、文件列表、测试结果和最终状态。
 11. 最终工作区允许保留基线用户改动，但不能描述为工作区干净。
 

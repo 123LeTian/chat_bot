@@ -10,15 +10,16 @@
 
 ## 命令输出摘要
 
-| 命令 | 结果 | 输出摘要 |
-|---|---|---|
+| 命令                                | 结果 | 输出摘要                                         |
+| ----------------------------------- | ---- | ------------------------------------------------ |
 | `uv run python -m src.main --smoke` | 通过 | `Smoke check passed: project scaffold is ready.` |
-| `uv run ruff check .` | 通过 | `All checks passed!` |
-| `uv run pytest -q` | 通过 | `48 passed, 1 skipped` |
+| `uv run ruff check .`               | 通过 | `All checks passed!`                             |
+| `uv run pytest -q`                  | 通过 | `48 passed, 1 skipped`                           |
 
 ## 过程中的问题与修复
 
-1. 首次运行 `ruff` 发现 `src/core/chat_engine.py` 和 `tests/test_chat_engine.py` 存在多处行宽超过 100 字符。
+1. 首次运行 `ruff` 发现 `src/core/chat_engine.py` 和 `tests/test_chat_engine.py`
+   存在多处行宽超过 100 字符。
    - 修复：拆分配置构造、token prompt 拼接、测试断言和测试 helper 签名。
    - 结果：`ruff check .` 通过。
 
@@ -27,11 +28,16 @@
 
 ## 覆盖范围
 
-- `ChatEngineConfig`：从 `.env`/`config.yaml` 读取模型、base URL、API Key、mock、timeout、max_retries 配置；默认无 API Key 或 `MOCK_MODE=true` 时进入 mock。
-- `ChatEngine`：`stream_chat` async generator、`build_messages`、`switch_model`、超时重试、token usage 解析和 mock/真实模型创建边界。
-- `SessionChatMessageHistory`：继承 LangChain `BaseChatMessageHistory`，从存储加载会话历史并转换为 LangChain message。
+- `ChatEngineConfig`：从 `.env`/`config.yaml` 读取模型、base URL、API
+  Key、mock、timeout、max_retries 配置；默认无 API Key 或 `MOCK_MODE=true` 时进入 mock。
+- `ChatEngine`：`stream_chat` async
+  generator、`build_messages`、`switch_model`、超时重试、token
+  usage 解析和 mock/真实模型创建边界。
+- `SessionChatMessageHistory`：继承 LangChain
+  `BaseChatMessageHistory`，从存储加载会话历史并转换为 LangChain message。
 - `MockChatModel`：模拟多 chunk 流式输出，输出包含用户输入摘要，不调用真实 API。
-- 测试覆盖 system preset prompt、历史消息顺序、message history 加载、模型切换保留历史、非固定 token 估算、超时重试成功/失败、默认测试不构造真实 API 模型。
+- 测试覆盖 system preset prompt、历史消息顺序、message
+  history 加载、模型切换保留历史、非固定 token 估算、超时重试成功/失败、默认测试不构造真实 API 模型。
 
 ## 安全确认
 

@@ -39,7 +39,6 @@ REQUIRED_CONFIG_FILES = (
 
 REQUIRED_DIRECTORIES = (
     "config",
-    "data/sqlite",
     "src/core",
     "src/models",
     "src/storage",

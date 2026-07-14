@@ -4,16 +4,19 @@
 
 ## 目标
 
-依据 `docs/需求说明文档.md` 重新逐项核验 A1-H5 与技术约束，修复审查发现的缺口，并保存可复核证据。
+依据 `docs/需求说明文档.md`
+重新逐项核验 A1-H5 与技术约束，修复审查发现的缺口，并保存可复核证据。
 
 ## 审查与修复
 
 1. Python 3.10 兼容性
    - 原 TUI 直接导入 Python 3.11 才提供的 `enum.StrEnum`。
-   - 新增集中兼容层，在 Python 3.10 使用 `str + Enum` 等价实现，在 3.11+ 使用标准库实现。
+   - 新增集中兼容层，在 Python 3.10 使用 `str + Enum`
+     等价实现，在 3.11+ 使用标准库实现。
 2. 类型安全配置
    - `.env` 和进程环境由 `EnvironmentSettings(BaseSettings)` 解析。
-   - 合并后的 `config.yaml`、`config/logging.yaml` 和环境覆盖值由嵌套 `ApplicationSettings(BaseSettings)` 完整验证。
+   - 合并后的 `config.yaml`、`config/logging.yaml` 和环境覆盖值由嵌套
+     `ApplicationSettings(BaseSettings)` 完整验证。
    - 覆盖 storage、LLM、TUI、export、logging，并保留扩展字段和既有字典接口。
 3. 真实 Token usage
    - `ChatOpenAI` 启用 `stream_usage`。
@@ -35,4 +38,5 @@
 
 ## 工作树保护
 
-本轮开始前已有 `src/core/model_manager.py`、`tests/test_model_manager.py`、镜像版 `uv.lock` 和未跟踪外部集成报告。本轮未把这些文件纳入主提交；`.env` 保持忽略。
+本轮开始前已有 `src/core/model_manager.py`、`tests/test_model_manager.py`、镜像版
+`uv.lock` 和未跟踪外部集成报告。本轮未把这些文件纳入主提交；`.env` 保持忽略。

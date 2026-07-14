@@ -17,7 +17,11 @@
 
 ## Why This Supplemental Record Commit Is Needed
 
-`project_records/git_history/step09_git_history.md` cannot record the Step 9 main commit hash or the `step09-final-review` tag before that commit and tag exist. Therefore this file is written after the main Step 9 commit/tag and will be committed as a metadata-only supplemental record, following the same history-recording pattern used in previous steps.
+`project_records/git_history/step09_git_history.md` cannot record the Step 9 main commit
+hash or the `step09-final-review` tag before that commit and tag exist. Therefore this
+file is written after the main Step 9 commit/tag and will be committed as a
+metadata-only supplemental record, following the same history-recording pattern used in
+previous steps.
 
 ## git log --oneline --decorate --graph --all
 

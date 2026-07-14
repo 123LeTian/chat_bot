@@ -4,17 +4,21 @@
 
 - 当前项目根目录：`C:\Users\liuzihao\Desktop\project1`。
 - 当前分支：`master`。
-- Step 0-Step 6 已完成；Step 6 最新记录提交为 `1079a6a`，模型切换持久化修复 tag 为 `step06-model-switch-persistence-fix`。
+- Step 0-Step 6 已完成；Step 6 最新记录提交为 `1079a6a`，模型切换持久化修复 tag 为
+  `step06-model-switch-persistence-fix`。
 - 已确认不存在嵌套 `langchain-chat` 目录。
 - 本阶段未读取或打印 `.env` 完整内容。
 - 本阶段未提交 `.env`、`data/`、`logs/` 或数据库文件。
-- Step 7 开始时工作区已有未提交改动：`ConfigManager`、`StructuredLogger`、`SessionManager` 搜索/导出增强、`main.py` 统一配置入口等半成品。
+- Step
+  7 开始时工作区已有未提交改动：`ConfigManager`、`StructuredLogger`、`SessionManager`
+  搜索/导出增强、`main.py` 统一配置入口等半成品。
 
 ## 完成内容
 
 - 新增 `src/core/config_manager.py`：
   - 按默认值、`config.yaml`、`config/logging.yaml`、`.env`/环境变量顺序加载配置。
-  - 支持 `API_BASE_URL`、`API_KEY`、`MODEL_NAME`、`MOCK_MODE`、`STORAGE_TYPE` 和 MySQL 环境变量覆盖。
+  - 支持 `API_BASE_URL`、`API_KEY`、`MODEL_NAME`、`MOCK_MODE`、`STORAGE_TYPE`
+    和 MySQL 环境变量覆盖。
   - 对 storage、llm、logging 的基础结构进行校验。
 - 新增 `src/core/logging_manager.py`：
   - 输出 JSON Lines 结构化日志。
@@ -31,7 +35,8 @@
   - 记录 `user_created`、`user_switched`。
 - 更新 `src/core/session_manager.py`：
   - 搜索结果返回 session title、role、time、content。
-  - Markdown 导出包含会话标题、创建时间、模型、预设、消息数、prompt/completion/total token、完整消息和消息时间。
+  - Markdown 导出包含会话标题、创建时间、模型、预设、消息数、prompt/completion/total
+    token、完整消息和消息时间。
   - 新增当前用户统计：会话数量、消息数量、prompt/completion/total token。
   - 记录 `session_created`、`message_saved`、`llm_call_failed`、`export_created`。
 - 更新 `src/ui/tui/app.py` 和 `src/ui/tui/widgets.py`：
@@ -49,7 +54,9 @@
 
 ## 质量验证
 
-首次执行 `uv run ...` 时默认镜像 `https://pypi.tuna.tsinghua.edu.cn/simple/` 出现 TLS handshake EOF，和 Step 6 记录一致。随后临时设置 `UV_DEFAULT_INDEX=https://pypi.org/simple` 后通过：
+首次执行 `uv run ...` 时默认镜像 `https://pypi.tuna.tsinghua.edu.cn/simple/` 出现 TLS
+handshake EOF，和 Step 6 记录一致。随后临时设置
+`UV_DEFAULT_INDEX=https://pypi.org/simple` 后通过：
 
 ```text
 uv run python -m src.main --smoke
@@ -73,12 +80,12 @@ uv run pytest -q
 
 ## 3W1H
 
-| 框架 | 说明 |
-|---|---|
-| What | Step 7 完成配置管理、结构化日志、搜索结果增强、Markdown 导出增强、用户统计和相关 TUI 展示。 |
-| Why | 让运行期配置、审计日志、历史检索、导出归档和统计能力形成统一可测试的基础能力，为后续扩展和安全审计打底。 |
-| Who | 面向继续开发 Step 8 的实现者、调试运行时问题的维护者、以及需要检查历史会话和日志的使用者。 |
-| How | 通过 `ConfigManager` 汇总配置，通过 `StructuredLogger` 记录关键事件，通过 `SessionManager` 统一提供搜索、导出和统计，并用 pytest 覆盖 mock 安全路径。 |
+| 框架 | 说明                                                                                                                                                  |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What | Step 7 完成配置管理、结构化日志、搜索结果增强、Markdown 导出增强、用户统计和相关 TUI 展示。                                                           |
+| Why  | 让运行期配置、审计日志、历史检索、导出归档和统计能力形成统一可测试的基础能力，为后续扩展和安全审计打底。                                              |
+| Who  | 面向继续开发 Step 8 的实现者、调试运行时问题的维护者、以及需要检查历史会话和日志的使用者。                                                            |
+| How  | 通过 `ConfigManager` 汇总配置，通过 `StructuredLogger` 记录关键事件，通过 `SessionManager` 统一提供搜索、导出和统计，并用 pytest 覆盖 mock 安全路径。 |
 
 ## 后续边界
 

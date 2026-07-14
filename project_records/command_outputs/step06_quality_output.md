@@ -31,7 +31,9 @@ nested-absent
 
 ## 初次质量命令
 
-首次直接执行 `uv run ...` 时，uv 仍访问默认镜像 `https://pypi.tuna.tsinghua.edu.cn/simple/`，出现 TLS handshake eof。该问题与 Step 1-3 记录一致，不是代码失败。
+首次直接执行 `uv run ...` 时，uv 仍访问默认镜像
+`https://pypi.tuna.tsinghua.edu.cn/simple/`，出现 TLS handshake eof。该问题与 Step
+1-3 记录一致，不是代码失败。
 
 ## 最终质量命令
 

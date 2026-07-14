@@ -99,10 +99,12 @@ M uv.lock
 实现选择：
 
 - 优先采用与当前架构最匹配、生命周期清晰的异步队列和单独写入任务。
-- 如果当前项目规模不适合常驻写入任务，可以使用 `asyncio.to_thread`，但必须确保并发写入安全，并通过测试证明业务协程没有直接执行文件 I/O。
+- 如果当前项目规模不适合常驻写入任务，可以使用
+  `asyncio.to_thread`，但必须确保并发写入安全，并通过测试证明业务协程没有直接执行文件 I/O。
 - 不要为了形式上的异步增加无法正确关闭的后台任务。
 
-如果修改日志 API 为异步方法，应完整更新所有调用位置，并确保调用者正确 `await`。不要通过创建无人管理的 fire-and-forget task 隐藏问题。
+如果修改日志 API 为异步方法，应完整更新所有调用位置，并确保调用者正确
+`await`。不要通过创建无人管理的 fire-and-forget task 隐藏问题。
 
 ## 整改任务二：测试
 
@@ -194,7 +196,8 @@ git status --ignored
 git status --short --branch
 ```
 
-另外执行日志专项测试，并在 quality output 中记录具体命令、退出码、通过、失败、跳过和警告数量。
+另外执行日志专项测试，并在 quality
+output 中记录具体命令、退出码、通过、失败、跳过和警告数量。
 
 如果任何测试失败：
 
@@ -244,7 +247,8 @@ Quality output 必须记录：
 2. 对比开始时基线，确认没有覆盖用户原有改动。
 3. 逐个暂存本轮实际修改的文件。
 4. 执行 `git diff --cached --name-only`。
-5. 如果暂存区出现 `src/core/model_manager.py`、`tests/test_model_manager.py`、`uv.lock` 或其他不属于本轮的文件，停止提交并报告。
+5. 如果暂存区出现 `src/core/model_manager.py`、`tests/test_model_manager.py`、`uv.lock`
+   或其他不属于本轮的文件，停止提交并报告。
 6. 检查 `git diff --cached`，确认不包含密钥、密码、运行数据或无关改动。
 
 主提交信息：

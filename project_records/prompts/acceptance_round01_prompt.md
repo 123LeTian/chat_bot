@@ -1,6 +1,7 @@
 # 第一轮需求验收检查 Prompt
 
-现在对当前 `langchain-chat` 项目执行第一轮需求验收检查。本轮目标是核验第一版需求是否真实满足，形成可复验、可追踪的验收记录。
+现在对当前 `langchain-chat`
+项目执行第一轮需求验收检查。本轮目标是核验第一版需求是否真实满足，形成可复验、可追踪的验收记录。
 
 需求基准：
 
@@ -13,7 +14,8 @@
 3. 不要重新 `git init`，不要改写或清理现有 Git 历史。
 4. 开始前执行并记录 `git status --short --branch`、当前分支、当前 HEAD 和现有 tag。
 5. 开始前存在的未提交文件属于用户，必须记录为“基线改动”；不得暂存、提交、还原、覆盖或格式化这些文件。
-6. 本轮提交只能包含本 Prompt 和本轮新生成的验收记录。禁止使用 `git add .` 或 `git add -A`，必须逐个指定允许提交的文件路径。
+6. 本轮提交只能包含本 Prompt 和本轮新生成的验收记录。禁止使用 `git add .` 或
+   `git add -A`，必须逐个指定允许提交的文件路径。
 7. 不要读取或打印 `.env` 完整内容，不要输出任何 API Key、密码或其他密钥原文。
 8. 不要提交 `.env`、`data/`、`logs/`、数据库文件、导出文件、缓存或临时文件。
 9. 默认测试必须使用 mock/fake 模式，不调用真实 API，不连接真实 MySQL；外部条件不足时标记“阻塞”，不得伪造成功。
@@ -178,7 +180,7 @@ git status --short --branch
 追踪矩阵格式：
 
 | 编号 | 需求摘要 | 实现位置 | 测试/验证方式 | 状态 | 证据或缺口 |
-|---|---|---|---|---|---|
+| ---- | -------- | -------- | ------------- | ---- | ---------- |
 
 引用代码时使用真实文件路径和准确行号。没有证据时不得标记为“通过”。
 
@@ -186,18 +188,22 @@ git status --short --branch
 
 验收文件完成且复核后：
 
-1. 再次记录 `git status --short --branch`，对比基线，确认产品代码和用户原有改动未被本轮改变。
+1. 再次记录
+   `git status --short --branch`，对比基线，确认产品代码和用户原有改动未被本轮改变。
 2. 只逐个暂存以下文件，存在才暂存：
    - `project_records/prompts/acceptance_round01_prompt.md`
    - `project_records/session_logs/acceptance_round01_session_log.md`
    - `project_records/command_outputs/acceptance_round01_quality_output.md`
    - `project_records/review_reports/acceptance_round01_report.md`
-3. 使用 `git diff --cached --name-only` 校验暂存区。若出现其他文件，停止提交并报告，不得擅自处理用户改动。
+3. 使用 `git diff --cached --name-only`
+   校验暂存区。若出现其他文件，停止提交并报告，不得擅自处理用户改动。
 4. 提交信息：`docs: record first-round acceptance review`。
-5. 创建 annotated tag：`acceptance-round01-v1`，tag message 为 `First-round acceptance review`。
+5. 创建 annotated tag：`acceptance-round01-v1`，tag message 为
+   `First-round acceptance review`。
 6. 获取并记录主提交 hash、tag 指向、提交文件列表、测试结果、提交前后状态。
 7. 主提交完成后创建 `project_records/git_history/acceptance_round01_git_history.md`。
-8. 只暂存该 Git history 文件，并提交：`docs: record first-round acceptance git history`。
+8. 只暂存该 Git
+   history 文件，并提交：`docs: record first-round acceptance git history`。
 9. 不要移动 tag；tag 必须指向验收主提交，而不是 Git history 补充提交。
 10. 最终工作区允许保留基线中已有的用户改动，但不得新增其他未提交改动。不能把“仍有基线改动”描述为工作区干净。
 

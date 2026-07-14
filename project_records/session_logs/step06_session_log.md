@@ -2,7 +2,9 @@
 
 ## 本阶段目标
 
-Step 6 的目标是实现命令行 TUI 菜单与聊天界面，接入 UserManager、PresetManager、SessionManager 和 ChatEngine；使用 rich 渲染表格、Markdown 和流式输出；使用 prompt_toolkit 的异步输入；补充可测试的 UI 逻辑。不进入 Step 7。
+Step
+6 的目标是实现命令行 TUI 菜单与聊天界面，接入 UserManager、PresetManager、SessionManager 和 ChatEngine；使用 rich 渲染表格、Markdown 和流式输出；使用 prompt_toolkit 的异步输入；补充可测试的 UI 逻辑。不进入 Step
+7。
 
 ## 起点确认
 
@@ -20,7 +22,8 @@ Step 6 的目标是实现命令行 TUI 菜单与聊天界面，接入 UserManage
 - 保存本阶段 Prompt 到 `project_records/prompts/step06_tui_prompt.md`。
 - 新增 `src/interface/ui_protocol.py`：
   - 定义统一 UI 协议 `UIProtocol`。
-  - 包含 `start`、`show_main_menu`、`show_chat`、`choose_user`、`choose_session`、`choose_preset`、`render_stream`、`show_error`。
+  - 包含
+    `start`、`show_main_menu`、`show_chat`、`choose_user`、`choose_session`、`choose_preset`、`render_stream`、`show_error`。
 - 新增 `src/ui/tui/widgets.py`：
   - 使用 rich 构造标题面板、主菜单表格、用户表格、会话表格、预设表格和消息 Markdown。
   - 提供 token、会话、预设格式化函数。
@@ -43,12 +46,15 @@ Step 6 的目标是实现命令行 TUI 菜单与聊天界面，接入 UserManage
   - 支持 `/exit`、`/quit`、`退出` 返回主菜单，Ctrl+C / EOF 优雅退出。
   - 提供预设查看、新增、编辑、删除入口，内置预设保护由 PresetManager 保证。
   - 提供搜索当前用户消息和导出指定会话 Markdown 入口。
-  - UI 层只依赖 core、models、interface 和 rich/prompt_toolkit，不直接操作具体 storage backend。
+  - UI 层只依赖 core、models、interface 和 rich/prompt_toolkit，不直接操作具体 storage
+    backend。
 - 更新 `src/main.py`：
   - 正常启动 TUI。
-  - 保留 `uv run python -m src.main --smoke`，且 smoke 不进入交互、不调用真实 API、不阻塞。
+  - 保留
+    `uv run python -m src.main --smoke`，且 smoke 不进入交互、不调用真实 API、不阻塞。
 - 更新 `src/core/chat_engine.py`：
-  - 避免 TUI 已预保存 human message 后，ChatEngine 构造 LangChain messages 时重复追加同一条当前用户消息。
+  - 避免 TUI 已预保存 human message 后，ChatEngine 构造 LangChain
+    messages 时重复追加同一条当前用户消息。
 - 新增 `tests/test_tui_logic.py`：
   - 覆盖菜单命令路由。
   - 覆盖 widgets 格式化函数。
@@ -62,23 +68,29 @@ Step 6 的目标是实现命令行 TUI 菜单与聊天界面，接入 UserManage
   - 覆盖一轮聊天保存 human/ai 消息和 token 累计。
   - 覆盖 TUI 层不 import 具体 storage backend。
 - 更新 `docs/requirements_traceability_matrix.md`：
-  - 将 Step 6 覆盖的 TUI、异步输入、流式渲染、H1 UI 协议等条目标记为 `TUI Logic Tested` / `TUI Async Tested` / `Interface Reserved`。
+  - 将 Step 6 覆盖的 TUI、异步输入、流式渲染、H1 UI 协议等条目标记为 `TUI Logic Tested`
+    / `TUI Async Tested` / `Interface Reserved`。
 
 ## 关键设计决策
 
-- TUI 层不直接 import 或操作 SQLite/MySQL/File 后端，真实启动时由 `src/main.py` 用 `StorageFactory` 创建后端，再把抽象业务 manager 注入 TUI。
-- `AsyncPrompt` 延迟创建 `PromptSession`，避免测试环境中没有 Windows console 时 TUI 初始化失败；真正读取输入时仍优先使用 `prompt_async`。
-- TUI 在调用 ChatEngine 前调用 `SessionManager.save_user_message_before_llm`，满足用户消息先持久化要求。
-- ChatEngine 构造上下文时识别最后一条历史 human message 是否就是当前输入，避免 TUI 预保存后重复构造当前消息。
-- Step 6 只提供搜索与导出入口，并复用 Step 4 已实现的 SessionManager 能力；不进入 Step 7 的日志和配置管理扩展。
+- TUI 层不直接 import 或操作 SQLite/MySQL/File 后端，真实启动时由 `src/main.py` 用
+  `StorageFactory` 创建后端，再把抽象业务 manager 注入 TUI。
+- `AsyncPrompt` 延迟创建 `PromptSession`，避免测试环境中没有 Windows
+  console 时 TUI 初始化失败；真正读取输入时仍优先使用 `prompt_async`。
+- TUI 在调用 ChatEngine 前调用
+  `SessionManager.save_user_message_before_llm`，满足用户消息先持久化要求。
+- ChatEngine 构造上下文时识别最后一条历史 human
+  message 是否就是当前输入，避免 TUI 预保存后重复构造当前消息。
+- Step 6 只提供搜索与导出入口，并复用 Step 4 已实现的 SessionManager 能力；不进入 Step
+  7 的日志和配置管理扩展。
 
 ## 命令输出摘要
 
-| 命令 | 结果 | 说明 |
-|---|---|---|
+| 命令                                | 结果                                          | 说明                               |
+| ----------------------------------- | --------------------------------------------- | ---------------------------------- |
 | `uv run python -m src.main --smoke` | 首次因默认镜像 TLS 失败，设置官方 PyPI 后通过 | smoke 不进入交互、不调用真实 API。 |
-| `uv run ruff check .` | 首次发现行宽问题，修复后通过 | 最终输出 `All checks passed!`。 |
-| `uv run pytest -q` | 通过 | `60 passed, 1 skipped`。 |
+| `uv run ruff check .`               | 首次发现行宽问题，修复后通过                  | 最终输出 `All checks passed!`。    |
+| `uv run pytest -q`                  | 通过                                          | `60 passed, 1 skipped`。           |
 
 ## 失败与修复
 
@@ -92,7 +104,8 @@ Step 6 的目标是实现命令行 TUI 菜单与聊天界面，接入 UserManage
    - 结果：通过。
 
 3. `pytest` 首次发现 `PromptSession()` 在 Windows 非交互测试环境中构造失败：
-   - 修复：`AsyncPrompt` 改为延迟创建 `PromptSession`；TUI 初始化和菜单路由不需要真实控制台。
+   - 修复：`AsyncPrompt` 改为延迟创建
+     `PromptSession`；TUI 初始化和菜单路由不需要真实控制台。
    - 结果：通过。
 
 ## 安全处理
@@ -112,26 +125,33 @@ Step 6 的目标是实现命令行 TUI 菜单与聊天界面，接入 UserManage
 
 ## 3W1H 说明
 
-| 框架 | 说明 |
-|---|---|
-| What | 本阶段实现命令行 TUI、统一 UI 协议、菜单路由、聊天流式渲染、异步输入封装和 TUI 逻辑测试。 |
-| Why | 在已有业务层和 ChatEngine 之上接入 UI，可以验证用户、会话、预设、聊天、搜索和导出入口是否能通过统一界面协作，同时保持 UI 不越界访问存储。 |
-| Who | 面向后续人工体验确认者、WebUI 适配者、测试维护者和学习 async TUI 分层设计的读者。 |
-| How | 使用 rich 渲染表格与 Markdown，使用 prompt_toolkit 的 `prompt_async` 处理输入，通过 manager 注入串联业务层，并用 pytest 验证路由、协议、流事件、mock 安全和依赖边界。 |
+| 框架 | 说明                                                                                                                                                                  |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What | 本阶段实现命令行 TUI、统一 UI 协议、菜单路由、聊天流式渲染、异步输入封装和 TUI 逻辑测试。                                                                             |
+| Why  | 在已有业务层和 ChatEngine 之上接入 UI，可以验证用户、会话、预设、聊天、搜索和导出入口是否能通过统一界面协作，同时保持 UI 不越界访问存储。                             |
+| Who  | 面向后续人工体验确认者、WebUI 适配者、测试维护者和学习 async TUI 分层设计的读者。                                                                                     |
+| How  | 使用 rich 渲染表格与 Markdown，使用 prompt_toolkit 的 `prompt_async` 处理输入，通过 manager 注入串联业务层，并用 pytest 验证路由、协议、流事件、mock 安全和依赖边界。 |
 
 ## Step 6 模型切换持久化修复
 
 ### 修复背景
 
-Step 6 完成后自检发现 `/model <name>` 只调用 `ChatEngine.switch_model` 并更新内存中的 `Session` 对象，没有把新的 `model_name` 持久化到存储层。该问题会影响 A5 的运行期模型切换语义，也会影响 C3 会话列表展示当前模型。
+Step 6 完成后自检发现 `/model <name>` 只调用 `ChatEngine.switch_model` 并更新内存中的
+`Session` 对象，没有把新的 `model_name`
+持久化到存储层。该问题会影响 A5 的运行期模型切换语义，也会影响 C3 会话列表展示当前模型。
 
 ### 修复内容
 
-- 在 `StorageBackend` 契约中新增 `update_session_model(session_id, model_name) -> Session`。
-- 在 `SQLiteBackend`、`FileBackend`、`MySQLBackend` 中实现该方法，只更新 `sessions.model_name` 和 `updated_at`，不改 Message schema。
-- 在 `SessionManager` 中新增 `switch_session_model`，先校验当前用户拥有该 session，再调用存储层更新模型。
-- 在 TUI `/model <name>` 路径中同时调用 `ChatEngine.switch_model` 和 `SessionManager.switch_session_model`。
-- 补充测试覆盖 SQLite/File 持久化、MySQL 方法存在且默认不连接、SessionManager 重新 get/list session 可看到新模型、TUI 模型命令同步更新 ChatEngine 和持久化 session、历史消息不丢失。
+- 在 `StorageBackend` 契约中新增
+  `update_session_model(session_id, model_name) -> Session`。
+- 在 `SQLiteBackend`、`FileBackend`、`MySQLBackend` 中实现该方法，只更新
+  `sessions.model_name` 和 `updated_at`，不改 Message schema。
+- 在 `SessionManager` 中新增
+  `switch_session_model`，先校验当前用户拥有该 session，再调用存储层更新模型。
+- 在 TUI `/model <name>` 路径中同时调用 `ChatEngine.switch_model` 和
+  `SessionManager.switch_session_model`。
+- 补充测试覆盖 SQLite/File 持久化、MySQL 方法存在且默认不连接、SessionManager 重新 get/list
+  session 可看到新模型、TUI 模型命令同步更新 ChatEngine 和持久化 session、历史消息不丢失。
 
 ### 安全边界
 
