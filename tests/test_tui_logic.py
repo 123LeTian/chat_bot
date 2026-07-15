@@ -774,7 +774,7 @@ def test_command_help_entries() -> None:
 
     for name in [
         "menu", "new", "history", "rename", "delete", "export", "stats",
-        "model", "preset", "quit", "help",
+        "model", "preset", "clear", "quit", "help",
     ]:
         assert name in COMMAND_HELP
         assert COMMAND_HELP[name]
@@ -1050,8 +1050,22 @@ def test_help_panel_exists() -> None:
     console = Console(record=True, width=80)
     render_help_panel(console)
     output = console.export_text()
-    for cmd in ["/menu", "/history", "/rename", "/delete", "/export", "/stats", "/quit"]:
+    for cmd in [
+        "/menu", "/history", "/rename", "/delete", "/export", "/stats",
+        "/clear", "/help", "/quit",
+    ]:
         assert cmd in output
+
+
+def test_ai_bubble_renders_markdown_code_blocks() -> None:
+    from src.ui.tui.screens import render_ai_bubble
+
+    console = Console(record=True, width=80)
+    render_ai_bubble(console, "## 标题\n\n```python\nprint('ok')\n```")
+    output = console.export_text()
+
+    assert "标题" in output
+    assert "print('ok')" in output
 
 
 def test_history_sessions_format() -> None:

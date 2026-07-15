@@ -7,6 +7,7 @@ from datetime import datetime
 
 from rich.console import Console
 from rich.markdown import Markdown
+from rich.padding import Padding
 from rich.text import Text
 
 from src.compat import StrEnum
@@ -247,7 +248,9 @@ def render_user_bubble(console: Console, content: str) -> None:
 
 
 def render_ai_bubble(console: Console, content: str) -> None:
-    console.print(f"  [ AI ]\n  {content}\n")
+    console.print("  [ AI ]")
+    console.print(Padding(Markdown(content), (0, 0, 0, 2)))
+    console.print()
 
 
 def render_ai_thinking(console: Console) -> None:
@@ -564,6 +567,8 @@ def render_help_panel(console: Console) -> None:
         "/delete   - 删除当前会话（二次确认）",
         "/export   - 导出当前会话",
         "/stats    - 查看当前会话 Token 统计",
+        "/clear    - 清空终端显示，不删除会话数据",
+        "/help     - 显示命令帮助",
         "/quit     - 退出程序",
     ]
     console.print(_input_page("🛠️ 可用命令", rows))
