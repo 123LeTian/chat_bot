@@ -121,6 +121,9 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="执行无阻塞项目骨架检查，不进入交互界面。",
     )
+    parser.add_argument("--web", action="store_true", help="启动 Web 界面")
+    parser.add_argument("--host", default="127.0.0.1", help="Web 服务监听地址")
+    parser.add_argument("--port", type=int, default=8000, help="Web 服务监听端口")
     return parser
 
 
@@ -130,6 +133,12 @@ def main() -> int:
 
     if args.smoke:
         return run_smoke_check()
+
+    if args.web:
+        import uvicorn
+
+        uvicorn.run("src.ui.web.app:app", host=args.host, port=args.port, reload=False)
+        return 0
 
     return asyncio.run(run_tui())
 

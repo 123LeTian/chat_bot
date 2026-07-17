@@ -17,6 +17,8 @@ dependencies = [
     "pydantic-settings",
     "python-dotenv",
     "pyyaml",
+    "fastapi>=0.115,<1",
+    "uvicorn[standard]>=0.34,<1",
 ]
 
 [dependency-groups]

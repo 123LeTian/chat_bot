@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LangChain Chat</title><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/overrides.css"></head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="side-top"><button class="icon mobile-only" id="closeSide">×</button><div class="brand"><span class="brand-mark">L</span><strong>LangChain Chat</strong></div><button class="icon" id="collapse" title="收起侧栏">◧</button></div>
+    <button class="new-chat" id="newChat"><span>＋</span> 新对话 <kbd>Ctrl K</kbd></button>
+    <button class="search-btn" id="searchBtn"><span>⌕</span> 搜索对话</button>
+    <div class="history-label">对话记录</div><nav id="sessionList"></nav>
+    <div class="side-bottom">
+      <button class="side-item" data-view="compare"><span>◫</span> 多模型对比</button>
+      <button class="side-item" data-view="presets"><span>✦</span> 提示词预设</button>
+      <button class="side-item" data-view="models"><span>⌘</span> 模型配置</button>
+      <button class="profile" id="profile"><span class="avatar">U</span><span><strong id="username">选择用户</strong><small>本地工作区</small></span><b>···</b></button>
+    </div>
+  </aside>
+  <main>
+    <header><button class="icon mobile-only" id="openSide">☰</button><div class="chat-title" id="chatTitle">LangChain Chat</div><div class="header-actions"><button class="icon" id="statsBtn" title="用量统计">◔</button><button class="icon" id="moreBtn" title="会话操作">•••</button></div></header>
+    <section id="chatView" class="view active"><div id="messages"></div><div id="welcome"><div class="hero-mark">L</div><h1>有什么可以帮忙的？</h1><p>开始一段对话，或从左侧打开历史记录。</p></div>
+      <div class="composer-wrap"><div class="composer"><textarea id="prompt" rows="1" placeholder="给 LangChain Chat 发送消息"></textarea><div class="compose-actions"><button class="pill" id="presetPicker">✦ 无预设</button><button class="pill" id="modelPicker">⌘ mock-chat</button><span></span><small id="charCount"></small><button class="send" id="sendBtn">↑</button></div></div><p class="disclaimer">AI 可能会犯错，请核查重要信息。</p></div>
+    </section>
+    <section id="panelView" class="view"><div class="panel-head"><button class="back" id="backChat">← 返回对话</button><h1 id="panelTitle"></h1><p id="panelDesc"></p></div><div id="panelContent"></div></section>
+  </main>
+</div>
+<dialog id="modal"><div class="modal-head"><h2 id="modalTitle"></h2><button id="modalClose">×</button></div><div id="modalBody"></div></dialog>
+<div id="dropdown" class="dropdown" hidden></div>
+<div id="toast"></div>
+<script src="/static/app.js"></script>
+</body></html>
