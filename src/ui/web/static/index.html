@@ -1,14 +1,15 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LangChain Chat</title><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/overrides.css"></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LangChain Chat</title><link rel="stylesheet" href="/static/style.css?v=20260717-2"><link rel="stylesheet" href="/static/overrides.css?v=20260717-2"></head>
 <body>
 <div id="app">
   <aside id="sidebar">
     <div class="side-top"><button class="icon mobile-only" id="closeSide">×</button><div class="brand"><span class="brand-mark">L</span><strong>LangChain Chat</strong></div><button class="icon" id="collapse" title="收起侧栏">◧</button></div>
-    <button class="new-chat" id="newChat"><span>＋</span> 新对话 <kbd>Ctrl K</kbd></button>
-    <button class="search-btn" id="searchBtn"><span>⌕</span> 搜索对话</button>
+    <button class="new-chat" id="newChat"><span class="new-chat-icon">＋</span><span>新对话</span><span class="shortcut"><kbd>Ctrl</kbd><kbd>K</kbd></span></button>
+    <button class="search-btn" id="searchBtn"><span class="search-icon">⌕</span><span>搜索对话</span></button>
     <div class="history-label">对话记录</div><nav id="sessionList"></nav>
     <div class="side-bottom">
+      <button class="side-item" id="exportAll"><span>⇩</span> 导出全部会话</button>
       <button class="side-item" data-view="compare"><span>◫</span> 多模型对比</button>
       <button class="side-item" data-view="presets"><span>✦</span> 提示词预设</button>
       <button class="side-item" data-view="models"><span>⌘</span> 模型配置</button>
@@ -26,5 +27,5 @@
 <dialog id="modal"><div class="modal-head"><h2 id="modalTitle"></h2><button id="modalClose">×</button></div><div id="modalBody"></div></dialog>
 <div id="dropdown" class="dropdown" hidden></div>
 <div id="toast"></div>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v=20260717-2"></script>
 </body></html>

@@ -140,3 +140,120 @@ dialog.stats-modal { width: min(430px, calc(100% - 30px)); }
   #modelPicker { max-width: 145px; }
   .disclaimer { display: none; }
 }
+
+/* Refined light SaaS theme */
+:root {
+  --brand: #1f6f5c;
+  --brand-hover: #195e4e;
+  --brand-soft: #edf6f3;
+  --surface-subtle: #f7f7f8;
+  --surface-muted: #f1f3f5;
+  --surface-hover: #e9ecef;
+  --border: #eaeaea;
+  --border-strong: #dedede;
+  --ink: #1f1f1f;
+  --body: #333;
+  --secondary: #666;
+  --tertiary: #999;
+  --shadow-float: 0 4px 12px rgba(0, 0, 0, .05);
+}
+
+body { background: #fff; color: var(--body); }
+aside { background: #f7f7f8; border-right-color: var(--border); box-shadow: none; }
+.brand-mark, .hero-mark { background: var(--brand); }
+.brand strong { color: var(--ink); letter-spacing: -.01em; }
+
+.new-chat {
+  height: 40px;
+  min-height: 40px;
+  gap: 8px;
+  color: #333;
+  background: #fff;
+  border: 1px solid #e5e5e5;
+  border-radius: 10px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .05);
+}
+.new-chat:hover { background: #fafafa; border-color: #d8d8d8; box-shadow: 0 3px 8px rgba(0,0,0,.065); }
+.new-chat:active { background: #f5f5f5; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+.new-chat-icon { color: var(--brand); font-size: 17px; font-weight: 700; }
+.shortcut { display: inline-flex; gap: 3px; margin-left: auto; }
+.new-chat .shortcut kbd {
+  min-width: 21px;
+  margin: 0;
+  padding: 1px 5px;
+  color: #777;
+  background: #f3f3f3;
+  border: 1px solid #ddd;
+  border-bottom-color: #cfcfcf;
+  border-radius: 5px;
+  box-shadow: 0 1px 0 #fff inset;
+  font: 500 10px/16px ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: center;
+}
+
+.search-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 34px;
+  min-height: 34px;
+  margin-top: 6px;
+  padding: 0 11px;
+  color: #858585;
+  background: #f1f3f5;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.search-btn:hover { color: #555; background: #e9ecef; }
+.search-btn:focus-visible { border-color: rgba(31,111,92,.4); outline: 3px solid rgba(31,111,92,.08); }
+.search-icon { color: #777; font-size: 17px; line-height: 1; }
+
+.session.active { background: #f0f2f1; border-color: transparent; }
+.session.active::before { background: var(--brand); }
+.session.active button:first-child { color: #252525; font-weight: 550; }
+.session .dots { color: #777; border-radius: 6px; }
+.session .dots:hover { color: #222; background: #e4e6e5; }
+
+header { height: 56px; padding-right: 24px; background: rgba(255,255,255,.94); border-bottom: 1px solid #eaeaea; }
+.header-actions { gap: 9px; }
+.header-actions .icon {
+  width: 36px;
+  height: 36px;
+  color: #666;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.header-actions .icon:hover { color: #111; background: #f4f4f5; border-color: transparent; }
+.header-actions .icon:active { background: #ededee; }
+
+.composer-wrap { padding-bottom: 16px; }
+.composer {
+  background: #fafafa;
+  border: 1px solid #ececec;
+  border-radius: 16px;
+  box-shadow: 0 4px 12px rgba(0,0,0,.05);
+}
+.composer:focus-within {
+  background: #fff;
+  border-color: rgba(31,111,92,.42);
+  box-shadow: 0 4px 14px rgba(0,0,0,.055), 0 0 0 3px rgba(31,111,92,.07);
+}
+.pill { color: #555; background: #f1f3f5; border-color: #e7e7e7; }
+.pill:hover { color: #333; background: #e9ecef; }
+.send { background: var(--brand); }
+.send:hover:not(:disabled) { background: var(--brand-hover); }
+.send:disabled { color: #aaa; background: #e5e7e7; }
+
+.side-item:hover, .profile:hover, .icon:hover { background: #eceeef; }
+.btn.primary { background: var(--brand); border-color: var(--brand); }
+.btn.primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
+.field input:focus, .field textarea:focus, .field select:focus { border-color: rgba(31,111,92,.5); box-shadow: 0 0 0 3px rgba(31,111,92,.07); }
+.card:hover { border-color: #dcdcdc; box-shadow: 0 4px 12px rgba(0,0,0,.045); }
+.dropdown { box-shadow: 0 4px 12px rgba(0,0,0,.08); }
+
+@media (max-width: 720px) {
+  header { padding-right: 12px; }
+  .shortcut { display: none; }
+}

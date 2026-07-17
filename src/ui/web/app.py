@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import json
+from io import BytesIO
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, AsyncIterator
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -77,7 +79,10 @@ async def value_error(_: Request, exc: ValueError):
 
 @app.get("/")
 async def index():
-    return FileResponse(STATIC / "index.html")
+    return FileResponse(
+        STATIC / "index.html",
+        headers={"Cache-Control": "no-cache, must-revalidate"},
+    )
 
 
 def dump(value: Any) -> Any:
@@ -149,6 +154,30 @@ async def delete_session(session_id: str, x_user_id: str | None = Header(None)):
 async def export_session(session_id: str, x_user_id: str | None = Header(None)):
     await services.select(x_user_id)
     return FileResponse(await services.sessions.export_session_markdown(session_id), filename="conversation.md")
+
+
+@app.get("/api/export/all")
+async def export_all_sessions(x_user_id: str | None = Header(None)):
+    await services.select(x_user_id)
+    sessions = await services.sessions.list_sessions()
+    if not sessions:
+        raise HTTPException(400, "当前用户还没有可导出的会话")
+    archive = BytesIO()
+    with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
+        for session in sessions:
+            path = await services.sessions.export_session_markdown(session.id)
+            bundle.writestr(path.name, await _read_bytes(path))
+    return Response(
+        archive.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="all-conversations.zip"'},
+    )
+
+
+async def _read_bytes(path: Path) -> bytes:
+    import asyncio
+
+    return await asyncio.to_thread(path.read_bytes)
 
 
 @app.post("/api/sessions/{session_id}/messages")
