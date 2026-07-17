@@ -11,6 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, Field
 
 from src.core import ChatEngine, ChatEngineConfig, ConfigManager, ModelManager, PresetManager, SessionManager, StructuredLogger, UserManager
@@ -238,11 +239,31 @@ async def create_model(body: Payload, x_user_id: str | None = Header(None)):
     await services.select(x_user_id)
     data = dict(body.data)
     secret = str(data.pop("secret", ""))
+    overwrite = bool(data.pop("overwrite", False))
     data.setdefault(
         "api_key_env_name",
-        services.models.api_key_env_name_for(str(data.get("model_name", "")), str(data.get("api_base_url", ""))),
+        services.models.api_key_env_name_for(
+            str(data.get("model_name", "")),
+            str(data.get("api_base_url", "")),
+        ),
     )
-    return dump(await services.models.save_model_with_secret(secret=secret, **data))
+    return dump(
+        await services.models.save_model_with_secret(
+            secret=secret,
+            overwrite=overwrite,
+            **data,
+        )
+    )
+
+
+@app.post("/api/models/discover")
+async def discover_models(body: Payload, x_user_id: str | None = Header(None)):
+    await services.select(x_user_id)
+    api_base_url = str(body.data.get("api_base_url", ""))
+    secret = str(body.data.get("secret", ""))
+    return {
+        "model_ids": await services.models.discover_model_ids(api_base_url, secret)
+    }
 
 
 @app.delete("/api/models/{model_id}")
@@ -255,7 +276,31 @@ async def delete_model(model_id: str, x_user_id: str | None = Header(None)):
 @app.post("/api/models/{model_id}/test")
 async def test_model(model_id: str, x_user_id: str | None = Header(None)):
     await services.select(x_user_id)
-    return {"connected": await services.models.test_connection(model_id)}
+    return {
+        "connected": await services.models.test_connection(
+            model_id,
+            probe=_probe_model_connection,
+            raise_on_error=True,
+        )
+    }
+
+
+async def _probe_model_connection(definition: Any, secret: str | None) -> bool:
+    del secret
+    model = services.chat.client_factory.create(definition, services.chat.config)
+    messages = [HumanMessage(content="连接测试：请仅回复 OK。")]
+    if hasattr(model, "astream"):
+        received = False
+        async for chunk in model.astream(messages):
+            content = getattr(chunk, "content", chunk)
+            if not isinstance(content, (str, list)):
+                return False
+            received = True
+        return received
+    if hasattr(model, "ainvoke"):
+        response = await model.ainvoke(messages)
+        return isinstance(getattr(response, "content", response), (str, list))
+    return False
 
 
 @app.post("/api/compare")

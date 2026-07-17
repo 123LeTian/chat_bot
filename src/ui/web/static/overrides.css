@@ -141,6 +141,38 @@ dialog.stats-modal { width: min(430px, calc(100% - 30px)); }
   .disclaimer { display: none; }
 }
 
+.form-error {
+  margin: -3px 0 14px;
+  padding: 9px 11px;
+  color: #9f2f2f;
+  background: #fff4f3;
+  border: 1px solid #f1ceca;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.form-error[hidden] { display: none; }
+
+.model-discovery-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: -2px 0 16px;
+}
+
+.text-btn {
+  padding: 4px 2px;
+  color: var(--brand);
+  background: transparent;
+  border: 0;
+  font-size: 12px;
+}
+
+.text-btn:hover { color: var(--brand-hover); text-decoration: underline; }
+.text-btn.inline { margin-top: 4px; }
+.field[hidden] { display: none; }
+
 /* Refined light SaaS theme */
 :root {
   --brand: #1f6f5c;
